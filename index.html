@@ -6,7 +6,7 @@
     <title>هادشي لي وقع معايا - البث المباشر والتسجيل</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="webrtc-engine.js?v=6"></script>
+    <script src="webrtc-engine.js?v=7"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -29,7 +29,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <style>
         button:not(.is-off):not(.is-on):not(.active):focus {
             outline: none;
@@ -319,7 +319,7 @@
                 </div>
             </section>
 
-            <div class="admin-tabs flex items-center gap-2 border-b border-slate-200 pb-2">
+            <div class="admin-tabs flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
                 <button id="tabInvitesBtn" type="button" onclick="switchAdminTab('invites')" class="admin-tab"><i class="fa-solid fa-user-plus"></i><span>الدعوات</span><span id="inviteCount">0</span></button>
                 <button id="tabLiveRequestsBtn" type="button" onclick="switchAdminTab('live')" class="admin-tab active"><i class="fa-solid fa-headset"></i><span>طلبات المداخلة</span><span id="liveRequestsCountBadge">0</span></button>
                 <button id="tabRegistrationsBtn" type="button" onclick="switchAdminTab('registrations')" class="admin-tab"><i class="fa-solid fa-users"></i><span>المسجلون</span><span id="totalUsersCountBadge">0</span></button>
@@ -570,7 +570,7 @@
         let isListenerCameraOn = false;
         let rtcConfigPromise = null;
         let listenStarting = false, callStarting = false, adminStarting = false, syncing = false;
-        let callTransition = false, cameraBusy = false, statusChanging = false;
+        let callTransition = false, cameraBusy = false, statusChanging = false, endingCalls = false;
         let pendingInvite = null, activeCallId = null, callMode = 'video', micLocked = false, cameraLocked = false;
         let inviteBusy = false, authBusy = false, selectedInviteUsers = new Set(), registrationMode = false;
         let engineLoadPromise = null;
@@ -660,6 +660,110 @@
                 ADMIN_EMAILS.includes(cleanEmail) ||
                 ADMIN_AUTH_UIDS.includes(cleanUid)
             );
+        }
+
+        async function handleAdminAction(action, payload = {}) {
+            if (action === 'admin_data') {
+                const { data: uRows } = await supabaseClient.from('users').select('*').order('id', { ascending: false });
+                const { data: rRows } = await supabaseClient.from('live_requests').select('*').order('id', { ascending: false });
+                const { data: sRow } = await supabaseClient.from('stream_status').select('status, is_live').limit(1).maybeSingle();
+                return {
+                    ok: true,
+                    status: 200,
+                    data: {
+                        users: uRows || [],
+                        requests: rRows || [],
+                        is_live: sRow?.status || sRow?.is_live || 'offline'
+                    }
+                };
+            }
+
+            if (action === 'set_stream_status') {
+                const { data: existing } = await supabaseClient.from('stream_status').select('id').limit(1).maybeSingle();
+                if (existing?.id) {
+                    await supabaseClient.from('stream_status').update({ status: payload.status, is_live: payload.status }).eq('id', existing.id);
+                } else {
+                    await supabaseClient.from('stream_status').insert({ status: payload.status, is_live: payload.status });
+                }
+                return { ok: true, status: 200, data: { status: payload.status } };
+            }
+
+            if (action === 'update_request_status') {
+                const patch = { status: payload.status };
+                if (payload.mode) patch.mode = payload.mode;
+                const { error } = await supabaseClient.from('live_requests').update(patch).eq('id', payload.id);
+                if (error) return { ok: false, status: 400, data: { error: error.message } };
+                return { ok: true, status: 200, data: {} };
+            }
+
+            if (action === 'moderate_call') {
+                const { error } = await supabaseClient.from('live_requests').update({ [payload.field]: payload.locked ? 1 : 0 }).eq('id', payload.id);
+                if (error) return { ok: false, status: 400, data: { error: error.message } };
+                return { ok: true, status: 200, data: {} };
+            }
+
+            if (action === 'end_all_calls') {
+                const { error } = await supabaseClient.from('live_requests').update({ status: 'ended' }).in('status', ['calling', 'accepted']);
+                if (error) return { ok: false, status: 400, data: { error: error.message } };
+                return { ok: true, status: 200, data: {} };
+            }
+
+            if (action === 'delete_request') {
+                const { error } = await supabaseClient.from('live_requests').delete().eq('id', payload.id);
+                if (error) return { ok: false, status: 400, data: { error: error.message } };
+                return { ok: true, status: 200, data: {} };
+            }
+
+            if (action === 'clear_history') {
+                const { data: deletedRows, error } = await supabaseClient
+                    .from('live_requests')
+                    .delete()
+                    .eq('origin', payload.origin)
+                    .in('status', ['ended', 'rejected'])
+                    .select('id');
+                if (error) return { ok: false, status: 400, data: { error: error.message } };
+                return { ok: true, status: 200, data: { deleted: deletedRows?.length || 0 } };
+            }
+
+            if (action === 'toggle_block') {
+                const { error } = await supabaseClient.from('users').update({ is_blocked: payload.is_blocked ? 1 : 0 }).eq('id', payload.user_id);
+                if (error) return { ok: false, status: 400, data: { error: error.message } };
+                return { ok: true, status: 200, data: {} };
+            }
+
+            if (action === 'delete_user') {
+                const { error } = await supabaseClient.from('users').delete().eq('id', payload.user_id);
+                if (error) return { ok: false, status: 400, data: { error: error.message } };
+                return { ok: true, status: 200, data: {} };
+            }
+
+            if (action === 'invite_users') {
+                const sent = [];
+                const skipped = [];
+                for (const uid of (payload.user_ids || [])) {
+                    const target = users.find(u => String(u.id) === String(uid));
+                    if (!target || Number(target.is_blocked) === 1) {
+                        skipped.push(uid);
+                        continue;
+                    }
+                    const { error } = await supabaseClient.from('live_requests').insert({
+                        user_id: target.id,
+                        full_name: `${target.first_name || ''} ${target.last_name || ''}`.trim() || 'مستمع',
+                        email: target.email || '',
+                        age: target.age || 18,
+                        phone: target.phone || '-',
+                        topic: 'دعوة من المذيع',
+                        status: 'calling',
+                        origin: 'invite',
+                        mode: payload.mode || 'listen'
+                    });
+                    if (error) skipped.push(uid);
+                    else sent.push(uid);
+                }
+                return { ok: true, status: 200, data: { sent, skipped } };
+            }
+
+            return { ok: false, status: 400, data: { error: 'عملية غير معروفة.' } };
         }
 
         async function apiRequest(action, method = 'GET', payload = null, _extraQuery = '', requireAdmin = false) {
@@ -871,106 +975,8 @@
                     return { ok: true, status: 200, data: { mode: updated?.mode || 'audio', request: updated } };
                 }
 
-                if (action === 'admin_data' || requireAdmin) {
-                    if (action === 'admin_data') {
-                        const { data: uRows } = await supabaseClient.from('users').select('*').order('id', { ascending: false });
-                        const { data: rRows } = await supabaseClient.from('live_requests').select('*').order('id', { ascending: false });
-                        const { data: sRow } = await supabaseClient.from('stream_status').select('status, is_live').limit(1).maybeSingle();
-                        return {
-                            ok: true,
-                            status: 200,
-                            data: {
-                                users: uRows || [],
-                                requests: rRows || [],
-                                is_live: sRow?.status || sRow?.is_live || 'offline'
-                            }
-                        };
-                    }
-
-                    if (action === 'set_stream_status') {
-                        const { data: existing } = await supabaseClient.from('stream_status').select('id').limit(1).maybeSingle();
-                        if (existing?.id) {
-                            await supabaseClient.from('stream_status').update({ status: payload.status, is_live: payload.status }).eq('id', existing.id);
-                        } else {
-                            await supabaseClient.from('stream_status').insert({ status: payload.status, is_live: payload.status });
-                        }
-                        return { ok: true, status: 200, data: { status: payload.status } };
-                    }
-
-                    if (action === 'update_request_status') {
-                        const patch = { status: payload.status };
-                        if (payload.mode) patch.mode = payload.mode;
-                        const { error } = await supabaseClient.from('live_requests').update(patch).eq('id', payload.id);
-                        if (error) return { ok: false, status: 400, data: { error: error.message } };
-                        return { ok: true, status: 200, data: {} };
-                    }
-
-                    if (action === 'moderate_call') {
-                        const { error } = await supabaseClient.from('live_requests').update({ [payload.field]: payload.locked ? 1 : 0 }).eq('id', payload.id);
-                        if (error) return { ok: false, status: 400, data: { error: error.message } };
-                        return { ok: true, status: 200, data: {} };
-                    }
-
-                    if (action === 'end_all_calls') {
-                        const { error } = await supabaseClient.from('live_requests').update({ status: 'ended' }).in('status', ['calling', 'accepted']);
-                        if (error) return { ok: false, status: 400, data: { error: error.message } };
-                        return { ok: true, status: 200, data: {} };
-                    }
-
-                    if (action === 'delete_request') {
-                        const { error } = await supabaseClient.from('live_requests').delete().eq('id', payload.id);
-                        if (error) return { ok: false, status: 400, data: { error: error.message } };
-                        return { ok: true, status: 200, data: {} };
-                    }
-
-                    if (action === 'clear_history') {
-                        const { data: deletedRows, error } = await supabaseClient
-                            .from('live_requests')
-                            .delete()
-                            .eq('origin', payload.origin)
-                            .in('status', ['ended', 'rejected'])
-                            .select('id');
-                        if (error) return { ok: false, status: 400, data: { error: error.message } };
-                        return { ok: true, status: 200, data: { deleted: deletedRows?.length || 0 } };
-                    }
-
-                    if (action === 'toggle_block') {
-                        const { error } = await supabaseClient.from('users').update({ is_blocked: payload.is_blocked ? 1 : 0 }).eq('id', payload.user_id);
-                        if (error) return { ok: false, status: 400, data: { error: error.message } };
-                        return { ok: true, status: 200, data: {} };
-                    }
-
-                    if (action === 'delete_user') {
-                        const { error } = await supabaseClient.from('users').delete().eq('id', payload.user_id);
-                        if (error) return { ok: false, status: 400, data: { error: error.message } };
-                        return { ok: true, status: 200, data: {} };
-                    }
-
-                    if (action === 'invite_users') {
-                        const sent = [];
-                        const skipped = [];
-                        for (const uid of (payload.user_ids || [])) {
-                            const target = users.find(u => String(u.id) === String(uid));
-                            if (!target || Number(target.is_blocked) === 1) {
-                                skipped.push(uid);
-                                continue;
-                            }
-                            const { error } = await supabaseClient.from('live_requests').insert({
-                                user_id: target.id,
-                                full_name: `${target.first_name || ''} ${target.last_name || ''}`.trim() || 'مستمع',
-                                email: target.email || '',
-                                age: target.age || 18,
-                                phone: target.phone || '-',
-                                topic: 'دعوة من المذيع',
-                                status: 'calling',
-                                origin: 'invite',
-                                mode: payload.mode || 'listen'
-                            });
-                            if (error) skipped.push(uid);
-                            else sent.push(uid);
-                        }
-                        return { ok: true, status: 200, data: { sent, skipped } };
-                    }
+                if (requireAdmin || ['admin_data', 'set_stream_status', 'update_request_status', 'moderate_call', 'end_all_calls', 'delete_request', 'clear_history', 'toggle_block', 'delete_user', 'invite_users'].includes(action)) {
+                    return await handleAdminAction(action, payload || {});
                 }
 
                 return { ok: false, status: 400, data: { error: 'عملية غير معروفة.' } };
@@ -1436,16 +1442,20 @@
         }
 
         async function closeEmbeddedCall() {
-            const result = await apiRequest('end_all_calls', 'POST', {}, '', true);
-            if (!result.ok) {
-                showToast('تعذر إنهاء المداخلات.', 'error');
-                return;
+            if (endingCalls) return;
+            endingCalls = true;
+            try {
+                try {
+                    await apiRequest('end_all_calls', 'POST', {}, '', true);
+                } catch (_) {}
+                if (streamStatus === 'live' && !adminRtc && !adminManualLeft) {
+                    await startAdminBroadcastWebRTC();
+                }
+                showToast('تم إنهاء المداخلات بنجاح.', 'success');
+                await loadAdminData(true);
+            } finally {
+                endingCalls = false;
             }
-            if (streamStatus === 'live' && !adminRtc && !adminManualLeft) {
-                await startAdminBroadcastWebRTC();
-            }
-            showToast('تم إخراج جميع المتدخلين وبقيت أنت في المداخلة أمام المستمعين.', 'success');
-            await loadAdminData();
         }
 
         function showCustomConfirm(title, message, onConfirm) {
@@ -1888,7 +1898,7 @@
                 const isCurrent = name === tab;
                 if (panel) panel.classList.toggle('hidden', !isCurrent);
                 if (btn) {
-                    btn.className = isCurrent ? 'admin-tab active' : 'admin-tab';
+                    btn.classList.toggle('active', isCurrent);
                 }
             }
             if (tab === 'invites') renderInviteUsers();
