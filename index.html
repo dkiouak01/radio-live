@@ -608,6 +608,16 @@
             localStorage.removeItem('hadchi_admin_token');
         }
 
+        function clearStoredListenerSession() {
+            currentListener = null;
+            userToken = '';
+            pendingInvite = null;
+            activeCallId = null;
+            hasAcceptedListenOnly = false;
+            localStorage.removeItem('hadchi_listener');
+            localStorage.removeItem('hadchi_user_token');
+        }
+
         async function loadRtcConfig() {
             if (!rtcConfigPromise) {
                 rtcConfigPromise = Promise.resolve({
@@ -661,6 +671,48 @@
                 ADMIN_EMAILS.includes(cleanEmail) ||
                 ADMIN_AUTH_UIDS.includes(cleanUid)
             );
+        }
+
+        async function applyAuthSessionToState(session) {
+            const authUser = session?.user || null;
+            if (!authUser) {
+                clearStoredAdminToken();
+                clearStoredListenerSession();
+                return 'none';
+            }
+
+            const profile = await resolveProfileByAuthUser(authUser);
+            const isRealAdmin = checkIsAdminIdentity(profile, authUser, authUser.email || '');
+
+            if (isRealAdmin) {
+                await stopListenerListenOnlyWebRTC();
+                await closeListenerCallWebRTC(false);
+                clearStoredListenerSession();
+                adminToken = session.access_token || adminToken || 'supabase-admin-session';
+                isAdminAuthenticated = true;
+                localStorage.setItem('hadchi_admin_token', adminToken);
+                return 'admin';
+            }
+
+            await closeAdminBroadcastWebRTC(false);
+            clearStoredAdminToken();
+            const meta = authUser.user_metadata || {};
+            currentListener = profile || {
+                id: authUser.id,
+                first_name: meta.first_name || 'مستمع',
+                last_name: meta.last_name || '',
+                email: authUser.email || '',
+                age: meta.age || 18,
+                phone: meta.phone || '-',
+                is_blocked: 0,
+                is_online: 1,
+                role: 'listener'
+            };
+            if ('password' in currentListener) delete currentListener.password;
+            userToken = session.access_token || '';
+            localStorage.setItem('hadchi_listener', JSON.stringify(currentListener));
+            localStorage.setItem('hadchi_user_token', userToken);
+            return 'listener';
         }
 
         async function handleAdminAction(action, payload = {}) {
@@ -747,6 +799,19 @@
                     const target = users.find(u => String(u.id) === String(uid));
                     if (!target || Number(target.is_blocked) === 1) {
                         skipped.push(uid);
+                        continue;
+                    }
+                    const existingInvite = liveRequests.find(r =>
+                        String(r.user_id) === String(target.id) &&
+                        r.origin === 'invite' &&
+                        r.status === 'calling'
+                    );
+                    if (existingInvite) {
+                        await supabaseClient
+                            .from('live_requests')
+                            .update({ mode: payload.mode || 'listen' })
+                            .eq('id', existingInvite.id);
+                        sent.push(uid);
                         continue;
                     }
                     const { error } = await supabaseClient.from('live_requests').insert({
@@ -989,34 +1054,35 @@
         }
 
         window.onload = async () => {
-            if (!userToken || !currentListener) {
-                currentListener = null;
-                userToken = '';
-            } else if ('password' in currentListener) {
-                delete currentListener.password;
-                localStorage.setItem('hadchi_listener', JSON.stringify(currentListener));
-            }
-
-            if (adminToken) {
-                try {
-                    const result = await apiRequest('admin_data', 'GET', null, '', true);
-                    if (result.ok) {
-                        isAdminAuthenticated = true;
-                        currentListener = null;
-                        userToken = '';
-                        localStorage.removeItem('hadchi_listener');
-                        localStorage.removeItem('hadchi_user_token');
-                        await switchView('admin');
-                    } else if (result.status === 401) {
-                        clearStoredAdminToken();
-                    } else {
-                        isAdminAuthenticated = true;
-                        await switchView('admin');
-                    }
-                } catch (e) {
-                    isAdminAuthenticated = true;
+            if (supabaseClient) {
+                const { data: sessionData } = await supabaseClient.auth.getSession();
+                const mode = await applyAuthSessionToState(sessionData?.session || null);
+                if (mode === 'admin') {
                     await switchView('admin');
+                } else {
+                    await switchView('home');
                 }
+
+                supabaseClient.auth.onAuthStateChange(async (event, session) => {
+                    if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+                        const nextMode = await applyAuthSessionToState(session);
+                        if (nextMode === 'admin') {
+                            await switchView('admin');
+                        } else {
+                            await switchView('home');
+                        }
+                        await syncAllLiveData(true);
+                    } else if (event === 'SIGNED_OUT') {
+                        clearStoredAdminToken();
+                        clearStoredListenerSession();
+                        syncAccountUI();
+                        await switchView('home');
+                        await syncAllLiveData(true);
+                    }
+                });
+            } else {
+                clearStoredAdminToken();
+                clearStoredListenerSession();
             }
 
             syncAccountUI();
@@ -1727,10 +1793,24 @@
                 if (!ok || !data.token) { showToast(data.error || 'تعذر تسجيل الدخول', 'error'); return; }
                 document.getElementById('loginPassword').value = '';
                 if (data.role === 'admin') {
-                    await stopListenerListenOnlyWebRTC(); currentListener = null; userToken = ''; localStorage.removeItem('hadchi_listener'); localStorage.removeItem('hadchi_user_token');
-                    adminToken = data.token; isAdminAuthenticated = true; localStorage.setItem('hadchi_admin_token', adminToken); syncAccountUI(); await switchView('admin');
+                    await stopListenerListenOnlyWebRTC();
+                    await closeListenerCallWebRTC(false);
+                    clearStoredListenerSession();
+                    adminToken = data.token;
+                    isAdminAuthenticated = true;
+                    localStorage.setItem('hadchi_admin_token', adminToken);
+                    syncAccountUI();
+                    await switchView('admin');
                 } else if (data.user) {
-                    clearStoredAdminToken(); currentListener = data.user; userToken = data.token; localStorage.setItem('hadchi_listener', JSON.stringify(data.user)); localStorage.setItem('hadchi_user_token', userToken); syncAccountUI(); await refreshListenerSession();
+                    await closeAdminBroadcastWebRTC(false);
+                    clearStoredAdminToken();
+                    currentListener = data.user;
+                    userToken = data.token;
+                    localStorage.setItem('hadchi_listener', JSON.stringify(data.user));
+                    localStorage.setItem('hadchi_user_token', userToken);
+                    syncAccountUI();
+                    await switchView('home');
+                    await refreshListenerSession();
                 }
                 showToast('تم تسجيل الدخول', 'success');
             } catch (e) { showToast('تعذر الاتصال بالخادم', 'error'); } finally { authBusy = false; button.disabled = false; }
@@ -1758,10 +1838,7 @@
                 pendingInvite = null; document.getElementById('incomingCallModal').classList.add('hidden'); hasAcceptedListenOnly = false;
                 await closeListenerCallWebRTC(false);
                 await stopListenerListenOnlyWebRTC();
-                currentListener = null;
-                userToken = '';
-                localStorage.removeItem('hadchi_listener');
-                localStorage.removeItem('hadchi_user_token');
+                clearStoredListenerSession();
                 syncAccountUI();
                 updateStreamUI();
                 return;
@@ -1806,10 +1883,7 @@
             hasAcceptedListenOnly = false;
             await stopListenerListenOnlyWebRTC();
             hasRejectedStreamInvite = false;
-            currentListener = null; pendingInvite = null; document.getElementById('incomingCallModal').classList.add('hidden');
-            userToken = '';
-            localStorage.removeItem('hadchi_listener');
-            localStorage.removeItem('hadchi_user_token');
+            clearStoredListenerSession();
             callTransition = false;
             await refreshListenerSession();
             showToast('تم تسجيل الخروج.', 'info');
@@ -1954,6 +2028,9 @@
             adminManualLeft = false;
             await closeAdminBroadcastWebRTC(false);
             clearStoredAdminToken();
+            if (supabaseClient) {
+                try { await supabaseClient.auth.signOut(); } catch (_) {}
+            }
             users = [];
             liveRequests = [];
             lastAdminSnapshotKey = '';
@@ -1965,7 +2042,7 @@
         function syncAdminButtonVisibility() { syncAccountUI(); }
 
         async function loadAdminData(silent = false, forceRender = false) {
-            if (!adminToken) {
+            if (!adminToken || !isAdminAuthenticated) {
                 isAdminAuthenticated = false;
                 syncAdminButtonVisibility(false);
                 if (!silent) showToast('غير مسموح لك بالوصول! خاص بالمذيع فقط.', 'error');
