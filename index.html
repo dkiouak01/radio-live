@@ -249,4 +249,1860 @@
                     </form>
                     <button type="button" class="auth-switch" onclick="showAuthMode(true)">إنشاء حساب جديد</button>
                     <button type="button" onclick="resendVerification()" class="text-xs text-brand-700 hover:underline font-bold">
-                        ما وصلاتنيش رسالة التفعي
+                        ما وصلاتنيش رسالة التفعيل؟ إعادة إرسال الرابط
+                    </button>
+
+                </div>
+            </div>
+            <div id="listenerLoggedBox" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-500">مرحباً بك،</p>
+                        <p id="loggedListenerName" class="text-base font-extrabold text-slate-900">---</p>
+                    </div>
+                </div>
+                <div id="listenerRequestStatusBox" class="text-xs bg-white p-3 rounded-xl border border-slate-200 text-slate-600 leading-relaxed">
+                    لم تقم بإرسال أي طلب مداخلة في البث الحالي بعد.
+                </div>
+            </div>
+        </section>
+
+        <section id="adminDashboardView" class="space-y-6 hidden transition-all duration-300">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="bg-emerald-50 text-emerald-600 border border-emerald-200 text-[11px] font-bold px-2.5 py-0.5 rounded-full">حساب المذيع</span>
+                        <h1 class="text-2xl font-extrabold text-slate-900">لوحة تحكم "هادشي لي وقع معايا"</h1>
+                    </div>
+                    <p class="text-slate-500 text-xs mt-1">التحكم الكامل في البث المباشر (WebRTC)، لائحة المسجلين، وطلبات المداخلة والبلوك.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button id="adminOpenCallBtn" type="button" onclick="openAdminCallManually()" class="hidden px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md">
+                        <i class="fa-solid fa-video"></i>
+                        <span>فتح مداخلة</span>
+                    </button>
+                    <button id="adminOpenBtn" onclick="setStreamStatus('live')" class="px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shadow-md">
+                        <i class="fa-solid fa-tower-broadcast"></i>
+                        <span>فتح البث</span>
+                    </button>
+                    <button id="adminPauseBtn" onclick="setStreamStatus('paused')" class="hidden px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white shadow-md">
+                        <i class="fa-solid fa-pause"></i>
+                        <span>إيقاف مؤقت</span>
+                    </button>
+                    <button id="adminCloseBtn" onclick="setStreamStatus('offline')" class="hidden px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white shadow-md">
+                        <i class="fa-solid fa-microphone-slash"></i>
+                        <span>إغلاق البث</span>
+                    </button>
+                </div>
+            </div>
+
+            <section id="webrtcContainerWrapper" class="hidden room-panel" aria-label="استوديو البث">
+                <header class="room-header"><div><span class="room-eyebrow">استوديو المذيع</span><h2>غرفة البث المباشر</h2><p>إدارة المتحدثين والصوت والكاميرا.</p></div><span class="room-status" data-state="connecting">جاري الاتصال</span></header>
+                <div id="adminMediaHost" class="room-grid"></div>
+                <button class="room-unlock" hidden onclick="unlockRoomAudio(this)">اضغط لتشغيل الصوت</button>
+                <div class="room-actions"><button id="adminRoomRetry" class="room-control" onclick="startAdminBroadcastWebRTC()" hidden><i class="fa-solid fa-rotate-right"></i><span>إعادة الاتصال</span></button><button id="adminRoomMic" class="room-control" onclick="toggleAdminMic()"><i class="fa-solid fa-microphone"></i><span>كتم الميكروفون</span></button><button id="adminRoomCam" class="room-control" onclick="toggleAdminCamera()"><i class="fa-solid fa-video-slash"></i><span>تشغيل الكاميرا</span></button><button class="room-control room-danger" onclick="closeEmbeddedCall()"><i class="fa-solid fa-phone-slash"></i><span>إنهاء المداخلة</span></button><button id="adminLeaveCallBtn" type="button" class="room-control" onclick="leaveBroadcastAsAdmin()"><i class="fa-solid fa-right-from-bracket"></i><span>الخروج من المداخلة</span></button></div>
+            </section>
+
+            <div class="admin-tabs flex items-center gap-2 border-b border-slate-200 pb-2">
+                <button id="tabInvitesBtn" type="button" onclick="switchAdminTab('invites')" class="admin-tab"><i class="fa-solid fa-user-plus"></i><span>الدعوات</span><span id="inviteCount">0</span></button>
+                <button id="tabLiveRequestsBtn" type="button" onclick="switchAdminTab('live')" class="admin-tab active"><i class="fa-solid fa-headset"></i><span>طلبات المداخلة</span><span id="liveRequestsCountBadge">0</span></button>
+                <button id="tabRegistrationsBtn" type="button" onclick="switchAdminTab('registrations')" class="admin-tab"><i class="fa-solid fa-users"></i><span>المسجلون</span><span id="totalUsersCountBadge">0</span></button>
+            </div>
+
+            <div id="adminInvitesTab" class="hidden invite-panel">
+                <div class="invite-head"><div><h2>دعوة المشاركين</h2><p>اختر شخصاً أو عدة أشخاص، ثم حدد نوع المشاركة.</p></div><span id="inviteSelectionCount">0 محدد</span></div>
+                <input id="inviteSearch" type="search" placeholder="البحث بالاسم أو البريد" oninput="renderInviteUsers()" class="invite-search">
+                <div class="invite-select-tools"><button onclick="selectInviteUsers(true)">تحديد الظاهرين</button><button onclick="selectInviteUsers(false)">إلغاء التحديد</button></div>
+                <div id="inviteUsers" class="invite-users"></div>
+                <fieldset class="invite-modes"><legend>نوع الدعوة</legend>
+                    <label><input type="radio" name="inviteMode" value="listen" checked> <i class="fa-solid fa-headphones"></i> الاستماع فقط</label>
+                    <label><input type="radio" name="inviteMode" value="audio"> <i class="fa-solid fa-microphone"></i> مداخلة صوتية</label>
+                    <label><input type="radio" name="inviteMode" value="video"> <i class="fa-solid fa-video"></i> صوت وصورة</label>
+                </fieldset>
+                <button id="sendInvitesBtn" class="invite-send" onclick="sendInvitations()" disabled><i class="fa-solid fa-paper-plane"></i> إرسال الدعوات</button>
+                <p id="inviteAvailability" class="text-xs text-slate-500"></p>
+                <div class="history-header"><h3 class="font-bold">الدعوات المرسلة</h3><button type="button" id="clearInviteHistoryBtn" class="clear-history-btn" onclick="clearHistory('invite')" disabled><i class="fa-solid fa-trash-can" aria-hidden="true"></i> حذف سجل الدعوات</button></div><div id="inviteHistory" class="invite-history"></div>
+            </div>
+            <div id="adminLiveTab" class="space-y-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="p-4 bg-slate-50 border-b border-slate-200 history-header">
+                        <h3 class="font-extrabold text-sm text-slate-800">طلبات المداخلة الواردة في البث المباشر</h3>
+                        <div class="history-tools">
+                            <button type="button" onclick="loadAdminData()" class="text-xs text-brand-600 hover:underline font-bold flex items-center gap-1"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> تحديث القائمة</button>
+                            <button type="button" id="clearRequestHistoryBtn" class="clear-history-btn" onclick="clearHistory('request')" disabled><i class="fa-solid fa-trash-can" aria-hidden="true"></i> حذف سجل المداخلات</button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-right text-xs sm:text-sm">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                                <tr>
+                                    <th class="px-4 py-3.5">المستمع</th>
+                                    <th class="px-4 py-3.5">العمر (+18)</th>
+                                    <th class="px-4 py-3.5">موضوع القصة</th>
+                                    <th class="px-4 py-3.5">حالة الطلب</th>
+                                    <th class="px-4 py-3.5 text-center">الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="liveRequestsTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+                        </table>
+                    </div>
+                    <div id="emptyLiveRequests" class="py-12 text-center hidden">
+                        <p class="text-slate-600 font-bold text-sm">لا توجد طلبات مداخلة حالياً</p>
+                        <p class="text-slate-400 text-xs mt-1">عندما يرسل أي مستمع طلب مداخلة أثناء البث سيظهر هنا فوراً.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="adminRegistrationsTab" class="space-y-4 hidden">
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row gap-4 justify-between items-center">
+                    <div class="relative w-full sm:w-80">
+                        <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </div>
+                        <input type="text" id="searchInput" oninput="renderUsersTable()" placeholder="بحث بالاسم، الإيميل أو الهاتف..."
+                            class="w-full pr-10 pl-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500 text-xs outline-none">
+                    </div>
+
+                    <div class="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
+                        <button onclick="setFilter('all')" id="filterBtn-all" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white whitespace-nowrap">الكل</button>
+                        <button onclick="setFilter('active')" id="filterBtn-active" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">نشط (متصل)</button>
+                        <button onclick="setFilter('inactive')" id="filterBtn-inactive" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">غير نشط</button>
+                        <button onclick="setFilter('blocked')" id="filterBtn-blocked" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">محظور (بلوك)</button>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-right text-xs sm:text-sm">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                                <tr>
+                                    <th class="px-4 py-3.5">الاسم الكامل</th>
+                                    <th class="px-4 py-3.5">العمر (+18)</th>
+                                    <th class="px-4 py-3.5">البريد الإلكتروني</th>
+                                    <th class="px-4 py-3.5">رقم الهاتف</th>
+                                    <th class="px-4 py-3.5">حماية الحساب</th>
+                                    <th class="px-4 py-3.5">تاريخ التسجيل</th>
+                                    <th class="px-4 py-3.5">حالة الحساب</th>
+                                    <th class="px-4 py-3.5 text-center">إدارة البلوك والحذف</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+                        </table>
+                    </div>
+
+                    <div id="emptyState" class="py-12 text-center hidden">
+                        <p class="text-slate-700 font-bold text-sm">لا توجد أي تسجيلات حالياً</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="liveStreamInviteModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-sm w-full p-6 text-center space-y-4">
+            <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto text-3xl shadow-inner animate-bounce">
+                <i class="fa-solid fa-tower-broadcast"></i>
+            </div>
+            <div>
+                <h3 class="text-lg font-extrabold text-slate-900">البث المباشر مفتوح الآن!</h3>
+                <p class="text-xs text-slate-500 mt-1">تم فتح البث في المنصة. هل تريد قبول الاستماع الآن أم رفض الدعوة؟</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button type="button" onclick="rejectStreamInvite()" class="px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs transition">رفض</button>
+                <button type="button" onclick="acceptStreamInvite()" class="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition">قبول الاستماع</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="incomingCallModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-sm w-full p-6 text-center space-y-4">
+            <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto text-3xl shadow-inner animate-bounce">
+                <i class="fa-solid fa-phone-volume"></i>
+            </div>
+            <div>
+                <h3 class="text-lg font-extrabold text-slate-900"><span id="incomingInviteTitle">دعوة من المذيع</span></h3>
+                <p class="text-xs text-slate-500 mt-1"><span id="incomingInviteText">المذيع يدعوك إلى البث.</span></p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button onclick="rejectIncomingCall()" class="px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs transition">رفض</button>
+                <button onclick="acceptIncomingCall()" class="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition">قبول الانضمام</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="customConfirmModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50 transition-all">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-sm w-full p-6 text-center space-y-4" id="confirmModalBox">
+            <div class="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto text-2xl shadow-inner">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <h3 id="confirmTitle" class="text-lg font-extrabold text-slate-900">تأكيد العملية</h3>
+                <p id="confirmMessage" class="text-xs text-slate-500 mt-1">هل أنت متأكد من تنفيذ هذا الإجراء نهائياً؟</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button id="confirmCancelBtn" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition">إلغاء</button>
+                <button id="confirmOkBtn" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md shadow-rose-600/30 transition">نعم، متأكد</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="liveRequestModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 sm:p-8">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900">طلب مداخلة في البث المباشر</h3>
+                <button onclick="closeRequestModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="submitLiveRequest(event)" class="space-y-4">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="requestTopic" class="block text-xs font-bold text-slate-700">شنو هو موضوع القصة ديالك باختصار؟ <span class="text-red-500">*</span></label>
+                        <span id="wordCountBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0 / 20 كلمة</span>
+                    </div>
+                    <textarea id="requestTopic" rows="3" required oninput="updateWordCounter()" placeholder="مثال: بغيت نعاود واحد الواقعة غريبة طرات ليا..."
+                        class="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 text-sm outline-none"></textarea>
+                    <p id="wordLimitWarning" class="hidden text-[11px] text-rose-600 font-bold mt-1">مسموح بـ 20 كلمة كحد أقصى في موضوع المداخلة.</p>
+                </div>
+                <button type="submit" id="submitRequestBtn" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>إرسال الطلب للمذيع</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500 font-medium">
+            برنامج <strong class="text-slate-700">هادشي لي وقع معايا</strong> © 2026 - جميع الحقوق محفوظة
+        </div>
+    </footer>
+
+    <div id="toastContainer" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+    <script>
+        const SUPABASE_URL = 'https://jamczqlhwjhqjpmptvtx.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_2irxlEK8h8A4St5X7JB2jg_H7K7jqQ3';
+        const MAX_TOPIC_WORDS = 20;
+        const ROOM_NAME = 'hadchiliwaqe-live-stream-room-v3';
+        const SITE_URL = 'https://dkiouak01.github.io/radio-live/';
+        const ADMIN_EMAILS = ['dkiouak001@gmail.com'];
+        const ADMIN_AUTH_UIDS = ['32cc53ee-1bc3-4c3e-a3e7-a7fa9aa8571e'];
+
+        const supabaseClient = (window.supabase && SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY.length > 10)
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
+        let signalingChannel = null;
+        const signalingHandlers = new Set();
+
+        function ensureSignalingChannel() {
+            if (!supabaseClient) return null;
+            if (signalingChannel) return signalingChannel;
+            signalingChannel = supabaseClient.channel('webrtc-signaling-' + ROOM_NAME);
+            signalingChannel.on('broadcast', { event: 'signal' }, ({ payload }) => {
+                for (const fn of signalingHandlers) {
+                    try { fn(payload); } catch (_) {}
+                }
+            });
+            signalingChannel.subscribe();
+            return signalingChannel;
+        }
+
+        window.HadchiSupabaseTransport = {
+            client: supabaseClient,
+            sendSignal(payload) {
+                const ch = ensureSignalingChannel();
+                if (!ch) return Promise.resolve();
+                return ch.send({ type: 'broadcast', event: 'signal', payload });
+            },
+            onSignal(handler) {
+                ensureSignalingChannel();
+                signalingHandlers.add(handler);
+                return () => signalingHandlers.delete(handler);
+            }
+        };
+
+        let users = [];
+        let liveRequests = [];
+        const historyBusy = new Set();
+        let currentFilter = 'all';
+        let streamStatus = 'offline';
+        let previousStreamStatus = null;
+        let hasAcceptedListenOnly = false;
+        let hasRejectedStreamInvite = false;
+        let adminManualLeft = false;
+        let currentListener = null; try { currentListener = JSON.parse(localStorage.getItem('hadchi_listener') || 'null'); } catch (_) {}
+        let userToken = localStorage.getItem('hadchi_user_token') || '';
+        let adminToken = localStorage.getItem('hadchi_admin_token') || '';
+        let isAdminAuthenticated = false;
+
+        let adminRtc = null;
+        let listenerListenRtc = null;
+        let listenerCallRtc = null;
+        let isListenerAudioUnlocked = false;
+        let isListenerAudioMuted = true;
+        let isAdminMicMuted = false;
+        let isAdminCameraOn = false;
+        let autoSyncInterval = null;
+        let isListenerMicMuted = false;
+        let isListenerCameraOn = false;
+        let rtcConfigPromise = null;
+        let listenStarting = false, callStarting = false, adminStarting = false, syncing = false;
+        let callTransition = false, cameraBusy = false, statusChanging = false;
+        let pendingInvite = null, activeCallId = null, callMode = 'video', micLocked = false, cameraLocked = false;
+        let inviteBusy = false, authBusy = false, selectedInviteUsers = new Set(), registrationMode = false;
+        let engineLoadPromise = null;
+
+        const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const modeLabel = m => ({ listen: 'الاستماع فقط', audio: 'مداخلة صوتية', video: 'صوت وصورة' }[m] || 'صوت وصورة');
+        const requestLabel = st => ({ waiting: 'في الانتظار', calling: 'بانتظار الموافقة', accepted: 'مقبولة', rejected: 'مرفوضة', ended: 'منتهية' }[st] || 'غير معروفة');
+        const uniquePeer = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
+        const hasWebRtcEngine = () => typeof window.HadchiWebRTCEngine === 'function';
+
+        function ensureWebRtcEngine() {
+            if (hasWebRtcEngine()) return Promise.resolve(true);
+            if (engineLoadPromise) return engineLoadPromise;
+            engineLoadPromise = new Promise(resolve => {
+                const script = document.createElement('script');
+                script.src = 'webrtc-engine.js?v=' + Date.now();
+                script.async = false;
+                script.onload = () => {
+                    engineLoadPromise = null;
+                    resolve(hasWebRtcEngine());
+                };
+                script.onerror = () => {
+                    engineLoadPromise = null;
+                    resolve(false);
+                };
+                document.head.appendChild(script);
+            });
+            return engineLoadPromise;
+        }
+
+        function clearStoredAdminToken() {
+            adminToken = '';
+            isAdminAuthenticated = false;
+            localStorage.removeItem('hadchi_admin_token');
+        }
+
+        async function loadRtcConfig() {
+            if (!rtcConfigPromise) {
+                rtcConfigPromise = Promise.resolve({
+                    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+                });
+            }
+            return rtcConfigPromise;
+        }
+
+        async function resolveProfileByAuthUser(authUser) {
+            if (!supabaseClient || !authUser) return null;
+
+            const { data: byAuth } = await supabaseClient
+                .from('users')
+                .select('*')
+                .eq('auth_user_id', authUser.id)
+                .maybeSingle();
+
+            if (byAuth) return byAuth;
+
+            if (authUser.email) {
+                const cleanEmail = String(authUser.email).trim().toLowerCase();
+                const { data: byEmail } = await supabaseClient
+                    .from('users')
+                    .select('*')
+                    .ilike('email', cleanEmail)
+                    .maybeSingle();
+
+                if (byEmail) {
+                    if (byEmail.id && byEmail.auth_user_id !== authUser.id) {
+                        await supabaseClient
+                            .from('users')
+                            .update({ auth_user_id: authUser.id })
+                            .eq('id', byEmail.id);
+                    }
+                    return { ...byEmail, auth_user_id: authUser.id };
+                }
+            }
+
+            return null;
+        }
+
+        function checkIsAdminIdentity(profile, authUser, fallbackEmail = '') {
+            const cleanEmail = String(authUser?.email || profile?.email || fallbackEmail || '').trim().toLowerCase();
+            const cleanUid = String(authUser?.id || profile?.auth_user_id || '').trim().toLowerCase();
+            const profileRole = String(profile?.role || '').trim().toLowerCase();
+            const metaRole = String(authUser?.app_metadata?.role || '').trim().toLowerCase();
+            return (
+                profileRole === 'admin' ||
+                metaRole === 'admin' ||
+                ADMIN_EMAILS.includes(cleanEmail) ||
+                ADMIN_AUTH_UIDS.includes(cleanUid)
+            );
+        }
+
+        async function apiRequest(action, method = 'GET', payload = null, _extraQuery = '', requireAdmin = false) {
+            if (!supabaseClient) {
+                return { ok: false, status: 503, data: { error: 'إعدادات Supabase غير مكتملة (SUPABASE_URL / SUPABASE_ANON_KEY).' } };
+            }
+
+            try {
+                if (action === 'get_status') {
+                    const { data: statusRow } = await supabaseClient
+                        .from('stream_status')
+                        .select('status, is_live')
+                        .limit(1)
+                        .maybeSingle();
+                    const { count } = await supabaseClient
+                        .from('live_requests')
+                        .select('id', { count: 'exact', head: true })
+                        .eq('status', 'waiting');
+                    const resolved = statusRow?.status || statusRow?.is_live || 'offline';
+                    return { ok: true, status: 200, data: { is_live: resolved, waiting_count: count || 0 } };
+                }
+
+                if (action === 'register') {
+                    const email = String(payload?.email || '').trim().toLowerCase();
+                    const password = String(payload?.password || '');
+                    const { data: authData, error: authErr } = await supabaseClient.auth.signUp({
+                        email,
+                        password,
+                        options: {
+                            emailRedirectTo: SITE_URL,
+                            data: {
+                                first_name: payload.first_name,
+                                last_name: payload.last_name,
+                                age: payload.age,
+                                phone: payload.phone
+                            }
+                        }
+                    });
+                    if (authErr) return { ok: false, status: 400, data: { error: authErr.message } };
+
+                    if (authData?.user) {
+                        await supabaseClient.from('users').upsert({
+                            auth_user_id: authData.user.id,
+                            first_name: payload.first_name,
+                            last_name: payload.last_name,
+                            email,
+                            age: payload.age,
+                            phone: payload.phone,
+                            is_blocked: 0,
+                            is_online: 0,
+                            role: ADMIN_EMAILS.includes(email) ? 'admin' : 'listener'
+                        }, { onConflict: 'email' });
+                    }
+
+                    return {
+                        ok: true,
+                        status: 200,
+                        data: { message: 'تم التسجيل بنجاح. تحقق من بريدك الإلكتروني لتفعيل الحساب.' }
+                    };
+                }
+
+                if (action === 'resend_verification') {
+                    const email = String(payload?.email || '').trim().toLowerCase();
+                    const { error } = await supabaseClient.auth.resend({
+                        type: 'signup',
+                        email,
+                        options: { emailRedirectTo: SITE_URL }
+                    });
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
+                    return { ok: true, status: 200, data: { message: 'تم إرسال رابط التفعيل إلى بريدك الإلكتروني.' } };
+                }
+
+                if (action === 'login') {
+                    const email = String(payload?.email || '').trim().toLowerCase();
+                    const password = String(payload?.password || '');
+                    const { data: signData, error: signErr } = await supabaseClient.auth.signInWithPassword({ email, password });
+                    if (signErr || !signData?.user || !signData?.session) {
+                        return { ok: false, status: 401, data: { error: signErr?.message || 'البريد الإلكتروني أو كلمة السر غير صحيحة.' } };
+                    }
+
+                    let profile = await resolveProfileByAuthUser(signData.user);
+                    const isAdminRole = checkIsAdminIdentity(profile, signData.user, email);
+
+                    if (!profile) {
+                        const meta = signData.user.user_metadata || {};
+                        const defaultRole = isAdminRole ? 'admin' : 'listener';
+                        const { data: inserted } = await supabaseClient
+                            .from('users')
+                            .insert({
+                                auth_user_id: signData.user.id,
+                                first_name: meta.first_name || (isAdminRole ? 'MOHAMED' : 'مستخدم'),
+                                last_name: meta.last_name || (isAdminRole ? 'DKIOUAK' : ''),
+                                email: email,
+                                age: meta.age || 18,
+                                phone: meta.phone || '-',
+                                is_blocked: 0,
+                                is_online: 1,
+                                role: defaultRole
+                            })
+                            .select('*')
+                            .maybeSingle();
+                        profile = inserted || {
+                            id: signData.user.id,
+                            first_name: meta.first_name || (isAdminRole ? 'MOHAMED' : 'مستخدم'),
+                            last_name: meta.last_name || (isAdminRole ? 'DKIOUAK' : ''),
+                            email,
+                            age: meta.age || 18,
+                            phone: meta.phone || '-',
+                            is_blocked: 0,
+                            is_online: 1,
+                            role: defaultRole
+                        };
+                    } else if (profile.id) {
+                        const updatePatch = { is_online: 1, auth_user_id: signData.user.id };
+                        if (isAdminRole && String(profile.role || '').toLowerCase() !== 'admin') {
+                            updatePatch.role = 'admin';
+                        }
+                        await supabaseClient.from('users').update(updatePatch).eq('id', profile.id);
+                    }
+
+                    if (!isAdminRole && Number(profile.is_blocked) === 1) {
+                        await supabaseClient.auth.signOut();
+                        return { ok: false, status: 403, data: { error: 'هذا الحساب محظور (بلوك).' } };
+                    }
+
+                    return {
+                        ok: true,
+                        status: 200,
+                        data: {
+                            token: signData.session.access_token,
+                            role: isAdminRole ? 'admin' : 'listener',
+                            user: { ...profile, role: isAdminRole ? 'admin' : (profile.role || 'listener') }
+                        }
+                    };
+                }
+
+                if (action === 'listener_session') {
+                    const { data: sessionData } = await supabaseClient.auth.getSession();
+                    const authUser = sessionData?.session?.user;
+                    if (!authUser) {
+                        return { ok: false, status: 401, data: { error: 'الجلسة منتهية.' } };
+                    }
+                    const profile = await resolveProfileByAuthUser(authUser) || currentListener;
+                    if (!profile) {
+                        return { ok: false, status: 404, data: { error: 'الحساب غير موجود.' } };
+                    }
+                    let latestRequest = null;
+                    if (profile.id) {
+                        const { data: reqRows } = await supabaseClient
+                            .from('live_requests')
+                            .select('*')
+                            .eq('user_id', profile.id)
+                            .order('id', { ascending: false })
+                            .limit(1);
+                        latestRequest = reqRows?.[0] || null;
+                    }
+                    const invitation = latestRequest && latestRequest.origin === 'invite' && latestRequest.status === 'calling' ? latestRequest : null;
+                    return { ok: true, status: 200, data: { user: profile, latest_request: latestRequest, invitation } };
+                }
+
+                if (action === 'logout_listener') {
+                    if (payload?.user_id) {
+                        await supabaseClient.from('users').update({ is_online: 0 }).eq('id', payload.user_id);
+                    }
+                    await supabaseClient.auth.signOut();
+                    return { ok: true, status: 200, data: {} };
+                }
+
+                if (action === 'submit_request') {
+                    const { data: inserted, error } = await supabaseClient
+                        .from('live_requests')
+                        .insert({
+                            user_id: payload.user_id,
+                            full_name: `${currentListener?.first_name || ''} ${currentListener?.last_name || ''}`.trim() || 'مستمع',
+                            email: currentListener?.email || '',
+                            age: currentListener?.age || 18,
+                            phone: currentListener?.phone || '-',
+                            topic: payload.topic,
+                            status: 'waiting',
+                            origin: 'request',
+                            mode: 'audio'
+                        })
+                        .select('*')
+                        .single();
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
+                    return { ok: true, status: 200, data: { request: inserted } };
+                }
+
+                if (action === 'leave_call') {
+                    if (payload?.user_id) {
+                        await supabaseClient
+                            .from('live_requests')
+                            .update({ status: 'ended' })
+                            .eq('user_id', payload.user_id)
+                            .in('status', ['calling', 'accepted']);
+                    }
+                    return { ok: true, status: 200, data: {} };
+                }
+
+                if (action === 'respond_invite') {
+                    const nextStatus = payload.accept ? 'accepted' : 'rejected';
+                    const { data: updated, error } = await supabaseClient
+                        .from('live_requests')
+                        .update({ status: nextStatus })
+                        .eq('id', payload.id)
+                        .select('*')
+                        .maybeSingle();
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
+                    return { ok: true, status: 200, data: { mode: updated?.mode || 'audio', request: updated } };
+                }
+
+                if (action === 'admin_data' || requireAdmin) {
+                    if (action === 'admin_data') {
+                        const { data: uRows } = await supabaseClient.from('users').select('*').order('id', { ascending: false });
+                        const { data: rRows } = await supabaseClient.from('live_requests').select('*').order('id', { ascending: false });
+                        const { data: sRow } = await supabaseClient.from('stream_status').select('status, is_live').limit(1).maybeSingle();
+                        return {
+                            ok: true,
+                            status: 200,
+                            data: {
+                                users: uRows || [],
+                                requests: rRows || [],
+                                is_live: sRow?.status || sRow?.is_live || 'offline'
+                            }
+                        };
+                    }
+
+                    if (action === 'set_stream_status') {
+                        const { data: existing } = await supabaseClient.from('stream_status').select('id').limit(1).maybeSingle();
+                        if (existing?.id) {
+                            await supabaseClient.from('stream_status').update({ status: payload.status, is_live: payload.status }).eq('id', existing.id);
+                        } else {
+                            await supabaseClient.from('stream_status').insert({ status: payload.status, is_live: payload.status });
+                        }
+                        return { ok: true, status: 200, data: { status: payload.status } };
+                    }
+
+                    if (action === 'update_request_status') {
+                        const patch = { status: payload.status };
+                        if (payload.mode) patch.mode = payload.mode;
+                        const { error } = await supabaseClient.from('live_requests').update(patch).eq('id', payload.id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'moderate_call') {
+                        const { error } = await supabaseClient.from('live_requests').update({ [payload.field]: payload.locked ? 1 : 0 }).eq('id', payload.id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'end_all_calls') {
+                        const { error } = await supabaseClient.from('live_requests').update({ status: 'ended' }).in('status', ['calling', 'accepted']);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'delete_request') {
+                        const { error } = await supabaseClient.from('live_requests').delete().eq('id', payload.id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'clear_history') {
+                        const { data: deletedRows, error } = await supabaseClient
+                            .from('live_requests')
+                            .delete()
+                            .eq('origin', payload.origin)
+                            .in('status', ['ended', 'rejected'])
+                            .select('id');
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: { deleted: deletedRows?.length || 0 } };
+                    }
+
+                    if (action === 'toggle_block') {
+                        const { error } = await supabaseClient.from('users').update({ is_blocked: payload.is_blocked ? 1 : 0 }).eq('id', payload.user_id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'delete_user') {
+                        const { error } = await supabaseClient.from('users').delete().eq('id', payload.user_id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'invite_users') {
+                        const sent = [];
+                        const skipped = [];
+                        for (const uid of (payload.user_ids || [])) {
+                            const target = users.find(u => Number(u.id) === Number(uid));
+                            if (!target || Number(target.is_blocked) === 1) {
+                                skipped.push(uid);
+                                continue;
+                            }
+                            const { error } = await supabaseClient.from('live_requests').insert({
+                                user_id: target.id,
+                                full_name: `${target.first_name || ''} ${target.last_name || ''}`.trim() || 'مستمع',
+                                email: target.email || '',
+                                age: target.age || 18,
+                                phone: target.phone || '-',
+                                topic: 'دعوة من المذيع',
+                                status: 'calling',
+                                origin: 'invite',
+                                mode: payload.mode || 'listen'
+                            });
+                            if (error) skipped.push(uid);
+                            else sent.push(uid);
+                        }
+                        return { ok: true, status: 200, data: { sent, skipped } };
+                    }
+                }
+
+                return { ok: false, status: 400, data: { error: 'عملية غير معروفة.' } };
+            } catch (err) {
+                return { ok: false, status: 500, data: { error: err.message || 'تعذر الاتصال بـ Supabase.' } };
+            }
+        }
+
+        window.onload = async () => {
+            if (!userToken || !currentListener) {
+                currentListener = null;
+                userToken = '';
+            } else if ('password' in currentListener) {
+                delete currentListener.password;
+                localStorage.setItem('hadchi_listener', JSON.stringify(currentListener));
+            }
+
+            if (adminToken) {
+                try {
+                    const result = await apiRequest('admin_data', 'GET', null, '', true);
+                    if (result.ok) {
+                        isAdminAuthenticated = true;
+                        currentListener = null;
+                        userToken = '';
+                        localStorage.removeItem('hadchi_listener');
+                        localStorage.removeItem('hadchi_user_token');
+                        await switchView('admin');
+                    } else if (result.status === 401) {
+                        clearStoredAdminToken();
+                    } else {
+                        isAdminAuthenticated = true;
+                        await switchView('admin');
+                    }
+                } catch (e) {
+                    isAdminAuthenticated = true;
+                    await switchView('admin');
+                }
+            }
+
+            syncAccountUI();
+            await syncAllLiveData();
+            startAutoSyncLoop();
+        };
+
+        function startAutoSyncLoop() {
+            if (autoSyncInterval) clearInterval(autoSyncInterval);
+            autoSyncInterval = setInterval(async () => {
+                await syncAllLiveData();
+            }, 3000);
+        }
+
+        async function syncAllLiveData() {
+            if (syncing) return;
+            syncing = true;
+            try {
+                await checkStreamStatus();
+                if (currentListener && !isAdminAuthenticated) await refreshListenerSession(false);
+                const adminView = document.getElementById('adminDashboardView');
+                if ((isAdminAuthenticated || (adminView && !adminView.classList.contains('hidden'))) && adminToken) {
+                    await loadAdminData(true);
+                }
+            } catch (error) {
+                console.warn('Live sync:', error);
+            } finally {
+                syncing = false;
+            }
+        }
+
+        function closeStreamInviteModal() {
+            const modal = document.getElementById('liveStreamInviteModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function syncStreamInviteModal() { closeStreamInviteModal(); }
+
+        function acceptStreamInvite() {
+            hasRejectedStreamInvite = false;
+            closeStreamInviteModal();
+            joinListenOnlyMode();
+        }
+
+        function rejectStreamInvite() {
+            hasRejectedStreamInvite = true;
+            closeStreamInviteModal();
+            showToast('تم رفض دعوة الاستماع الحالية.', 'info');
+        }
+
+        function roomPlaceholder(host, text) {
+            if (!host.querySelector('.room-person')) {
+                host.replaceChildren();
+                const el = document.createElement('div'); el.className = 'webrtc-placeholder-msg';
+                el.textContent = text; host.append(el);
+            }
+        }
+        function updateRoomConnection(host, state) {
+            const label = host.closest('.room-panel')?.querySelector('.room-status');
+            if (label) { label.dataset.state = state; label.textContent = ({ connected: 'متصل', connecting: 'جاري الاتصال', reconnecting: 'إعادة الاتصال' })[state] || 'في الانتظار'; }
+        }
+        function personCard(host, id, member = {}, local = false) {
+            const key = host.id + '-' + id;
+            let card = document.getElementById(key);
+            if (card) return card;
+            host.querySelector('.webrtc-placeholder-msg')?.remove();
+            card = document.createElement('article'); card.id = key; card.className = 'room-person';
+            card.innerHTML = '<div class="room-visual"><div class="room-avatar"><i class="fa-solid fa-user"></i></div></div><div class="room-person-info"><div><strong></strong><small></small></div><span class="room-mic" title="الميكروفون"><i class="fa-solid fa-microphone"></i></span></div>';
+            const speakerName = member.name || (member.role === 'broadcaster' ? 'المذيع' : 'متدخل');
+            card.querySelector('strong').textContent = speakerName;
+            card.querySelector('small').textContent = local ? 'أنت' : member.role === 'broadcaster' ? 'المذيع' : 'متدخل';
+            if (local) host.prepend(card); else host.append(card);
+            return card;
+        }
+        function setCardMedia(card, member = {}) {
+            card.querySelector('.room-mic').innerHTML = member.micMuted ? '<i class="fa-solid fa-microphone-slash"></i>' : '<i class="fa-solid fa-microphone"></i>';
+            card.querySelector('.room-mic').classList.toggle('is-muted', !!member.micMuted);
+            const video = card.querySelector('video');
+            const visible = !!(member.camera && video && video.srcObject?.getVideoTracks().some(t => t.readyState === 'live' && !t.muted));
+            card.classList.toggle('has-video', visible);
+            if (video) video.hidden = !visible;
+        }
+        function attachRemoteStreamToHost(host, id, stream, track, member = {}) {
+            if (!host || !stream || member.role === 'listener') return;
+            const hasLiveVideo = stream.getVideoTracks().some(t => t.readyState === 'live' && !t.muted);
+            const audioOnly = (host.id === 'listenerSilentRoomHost' && !hasLiveVideo) || (host.id === 'listenerMediaHost' && callMode === 'audio');
+            const card = personCard(host, id, member);
+            card.classList.toggle('audio-only', audioOnly);
+            if (stream.getAudioTracks().length) {
+                let audio = card.querySelector('audio');
+                if (!audio) { audio = document.createElement('audio'); audio.autoplay = true; audio.hidden = true; card.append(audio); }
+                if (!audio.srcObject) audio.srcObject = new MediaStream(stream.getAudioTracks());
+                audio.muted = host.id === 'listenerSilentRoomHost' && (!isListenerAudioUnlocked || isListenerAudioMuted);
+                if (!audio.muted) playRoomAudio(audio, host);
+            }
+            if (stream.getVideoTracks().length) {
+                let video = card.querySelector('video');
+                if (!video) { video = document.createElement('video'); video.autoplay = true; video.playsInline = true; video.muted = true; card.querySelector('.room-visual').append(video); }
+                if (!video.srcObject) video.srcObject = new MediaStream(stream.getVideoTracks());
+                video.play().catch(() => {});
+            }
+            setCardMedia(card, { ...member, camera: member.camera || hasLiveVideo });
+        }
+        function playRoomAudio(audio, host) {
+            audio.play().catch(() => {
+                const button = host.closest('.room-panel')?.querySelector('.room-unlock');
+                if (button) button.hidden = false;
+            });
+        }
+        function unlockRoomAudio(button) {
+            const audios = [...button.closest('.room-panel').querySelectorAll('audio')];
+            Promise.allSettled(audios.filter(a => !a.muted).map(a => a.play())).then(results => { button.hidden = results.every(r => r.status === 'fulfilled'); });
+        }
+        function roomCallbacks(host) {
+            return {
+                onRemoteTrack: (id, stream, track, member) => attachRemoteStreamToHost(host, id, stream, track, member),
+                onMediaState: (id, member) => { const card = document.getElementById(host.id + '-' + id); if (card) setCardMedia(card, member); },
+                onPeerDisconnected: id => { document.getElementById(host.id + '-' + id)?.remove(); roomPlaceholder(host, 'في انتظار المتحدثين…'); },
+                onState: state => updateRoomConnection(host, state)
+            };
+        }
+        function renderLocal(host, engine) {
+            const card = personCard(host, 'local', engine.metadata(), true); card.classList.toggle('audio-only', !engine.videoAllowed);
+            const stream = engine.localStream;
+            const old = card.querySelector('video'); if (old) old.remove();
+            if (stream?.getVideoTracks().length) {
+                const video = document.createElement('video'); video.autoplay = true; video.playsInline = true; video.muted = true;
+                video.srcObject = new MediaStream(stream.getVideoTracks()); card.querySelector('.room-visual').append(video); video.play().catch(() => {});
+            }
+            setCardMedia(card, engine.metadata());
+        }
+        function refreshRoomButtons() {
+            for (const [prefix, mic, cam] of [['admin', isAdminMicMuted, isAdminCameraOn], ['listener', isListenerMicMuted, isListenerCameraOn]]) {
+                const m = document.getElementById(prefix + 'RoomMic'), c = document.getElementById(prefix + 'RoomCam');
+                if (m) { m.classList.toggle('is-off', mic); m.setAttribute('aria-pressed', String(!mic)); m.innerHTML = '<i class="fa-solid fa-microphone' + (mic ? '-slash' : '') + '"></i><span>' + (mic ? 'تشغيل الميكروفون' : 'كتم الميكروفون') + '</span>'; }
+                if (prefix === 'listener') { if (m) m.disabled = micLocked; if (c) { c.hidden = callMode !== 'video'; c.disabled = cameraLocked; } }
+                if (c) { c.classList.toggle('is-on', cam); c.setAttribute('aria-pressed', String(cam)); c.innerHTML = '<i class="fa-solid fa-video' + (cam ? '' : '-slash') + '"></i><span>' + (cam ? 'إيقاف الكاميرا' : 'تشغيل الكاميرا') + '</span>'; }
+            }
+        }
+
+        async function startListenerListenOnlyWebRTC() {
+            const host = document.getElementById('listenerSilentRoomHost');
+            if (!host || listenStarting || listenerListenRtc || callStarting || callTransition || listenerCallRtc || !hasAcceptedListenOnly || streamStatus !== 'live') return;
+            if (isAdminAuthenticated || Number(currentListener?.is_blocked) === 1) return;
+            listenStarting = true;
+            roomPlaceholder(host, 'جاري الاتصال بالبث المباشر…');
+            const ready = await ensureWebRtcEngine();
+            if (!ready) {
+                listenStarting = false;
+                roomPlaceholder(host, 'محرك البث غير متاح حالياً.');
+                return;
+            }
+            const engine = new window.HadchiWebRTCEngine({ transport: window.HadchiSupabaseTransport, roomName: ROOM_NAME, peerId: uniquePeer('listener'), role: 'listener', ...roomCallbacks(host) });
+            listenerListenRtc = engine;
+            try { engine.rtcConfig = await loadRtcConfig(); if (listenerListenRtc !== engine) return; await engine.start({ audio: false, video: false }); }
+            catch (error) { if (listenerListenRtc === engine) { listenerListenRtc = null; roomPlaceholder(host, 'تعذر الاتصال. ستتم إعادة المحاولة.'); } }
+            finally { listenStarting = false; }
+        }
+
+        async function stopListenerListenOnlyWebRTC() {
+            const engine = listenerListenRtc; listenerListenRtc = null;
+            const host = document.getElementById('listenerSilentRoomHost'); if (host) host.replaceChildren();
+            if (engine) await engine.stop();
+        }
+
+        function joinListenOnlyMode() {
+            if (isAdminAuthenticated) return;
+            if (streamStatus !== 'live') {
+                showToast('البث غير مفتوح حالياً للاستماع.', 'info');
+                return;
+            }
+            if (currentListener && Number(currentListener.is_blocked) === 1) {
+                showToast('حسابك محظور (بلوك) ولا يمكنك الاستماع.', 'error');
+                return;
+            }
+
+            closeStreamInviteModal();
+            hasAcceptedListenOnly = true;
+            hasRejectedStreamInvite = false;
+            isListenerAudioUnlocked = true;
+            isListenerAudioMuted = false;
+
+            updateStreamUI();
+            applyListenerMuteState();
+            startListenerListenOnlyWebRTC();
+
+            const box = document.getElementById('listenerAudioStreamBox');
+            if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showToast('جاري الانضمام إلى البث المباشر.', 'info');
+        }
+
+        function applyListenerMuteState() {
+            const micIcon = document.getElementById('listenerMicIcon');
+            const micWrapper = document.getElementById('micPulseWrapper');
+            const btn = document.getElementById('muteListenerAudioBtn');
+            const btnIcon = document.getElementById('muteListenerBtnIcon');
+            const btnText = document.getElementById('muteListenerBtnText');
+            const hint = document.getElementById('listenerAudioHint');
+
+            const shouldMute = !isListenerAudioUnlocked || isListenerAudioMuted;
+
+            if (micWrapper) micWrapper.classList.toggle('active-listening', !shouldMute);
+            if (micIcon) {
+                micIcon.className = shouldMute ? 'fa-solid fa-microphone-lines-slash' : 'fa-solid fa-microphone-lines';
+            }
+
+            if (btn && btnIcon && btnText) {
+                if (!isListenerAudioUnlocked) {
+                    btn.className = 'listener-audio-btn needs-unlock';
+                    btnIcon.className = 'fa-solid fa-volume-high';
+                    btnText.textContent = 'تشغيل صوت البث';
+                } else if (isListenerAudioMuted) {
+                    btn.className = 'listener-audio-btn muted';
+                    btnIcon.className = 'fa-solid fa-volume-high';
+                    btnText.textContent = 'تشغيل الصوت';
+                } else {
+                    btn.className = 'listener-audio-btn unmuted';
+                    btnIcon.className = 'fa-solid fa-volume-xmark';
+                    btnText.textContent = 'كتم الصوت';
+                }
+            }
+
+            if (hint) {
+                if (!isListenerAudioUnlocked) {
+                    hint.textContent = 'اضغط على زر تشغيل صوت البث لسماع ومشاهدة المذيع مباشرة في الغرفة.';
+                } else if (isListenerAudioMuted) {
+                    hint.textContent = 'الصوت مكتوم حالياً عندك — اضغط لإلغاء الإسكات.';
+                } else {
+                    hint.textContent = 'تشاهد وتستمع إلى المذيع فقط دون إمكانية التحدث أو فتح الكاميرا.';
+                }
+            }
+
+            document.querySelectorAll('#listenerSilentRoomHost audio').forEach(el => {
+                el.muted = shouldMute;
+                if (!shouldMute && el.paused) playRoomAudio(el, document.getElementById('listenerSilentRoomHost'));
+            });
+        }
+
+        async function toggleListenerMute() {
+            isListenerAudioUnlocked = true; isListenerAudioMuted = !isListenerAudioMuted;
+            applyListenerMuteState(); await startListenerListenOnlyWebRTC();
+        }
+
+        function syncListenerBroadcastAudio() {
+            const box = document.getElementById('listenerAudioStreamBox'), btn = document.getElementById('onlineBoxRequestBtn');
+            const allowed = streamStatus === 'live' && Number(currentListener?.is_blocked) !== 1 && !isAdminAuthenticated && !listenerCallRtc && !callStarting && !callTransition && hasAcceptedListenOnly;
+            syncStreamInviteModal();
+            box?.classList.toggle('hidden', !allowed);
+            btn?.classList.toggle('hidden', allowed || isAdminAuthenticated);
+            if (allowed) { applyListenerMuteState(); startListenerListenOnlyWebRTC(); } else if (listenerListenRtc) stopListenerListenOnlyWebRTC();
+        }
+
+        function syncAdminOpenCallButton() {
+            const openCallBtn = document.getElementById('adminOpenCallBtn');
+            if (!openCallBtn) return;
+            const show = isAdminAuthenticated && streamStatus === 'live' && !adminRtc && !adminStarting;
+            openCallBtn.classList.toggle('hidden', !show);
+        }
+
+        async function startAdminBroadcastWebRTC() {
+            const wrapper = document.getElementById('webrtcContainerWrapper'), host = document.getElementById('adminMediaHost');
+            if (!isAdminAuthenticated || !adminToken) return false;
+            if (adminRtc || adminStarting) return !!adminRtc;
+            adminManualLeft = false;
+            adminStarting = true; wrapper.classList.remove('hidden'); document.getElementById('adminRoomRetry').hidden = true; roomPlaceholder(host, 'جاري تحميل محرك البث وتشغيل الميكروفون…');
+            const ready = await ensureWebRtcEngine();
+            if (!ready) {
+                adminStarting = false;
+                document.getElementById('adminRoomRetry').hidden = false;
+                roomPlaceholder(host, 'محرك البث غير محمّل بعد. تأكد من رفع webrtc-engine.js.');
+                syncAdminOpenCallButton();
+                return false;
+            }
+            const engine = new window.HadchiWebRTCEngine({ transport: window.HadchiSupabaseTransport, roomName: ROOM_NAME, peerId: uniquePeer('broadcaster'), role: 'broadcaster', displayName: 'المذيع', ...roomCallbacks(host) });
+            adminRtc = engine;
+            try { engine.rtcConfig = await loadRtcConfig(); if (adminRtc !== engine) return false; await engine.start({ audio: true, video: false }); if (adminRtc !== engine) return false; renderLocal(host, engine); refreshRoomButtons(); if (![...engine.peers.values()].some(e => e.pc.connectionState === 'connected')) { const label = wrapper.querySelector('.room-status'); label.textContent = 'جاهز للبث'; label.dataset.state = 'connected'; } return true; }
+            catch (err) { if (adminRtc === engine) { adminRtc = null; document.getElementById('adminRoomRetry').hidden = false; roomPlaceholder(host, 'تعذر تشغيل الميكروفون. أعد المحاولة.'); } showToast('تعذر تشغيل الميكروفون: ' + err.message, 'error'); return false; }
+            finally { adminStarting = false; syncAdminOpenCallButton(); }
+        }
+
+        async function openAdminCallManually() {
+            if (streamStatus !== 'live') {
+                showToast('افتح البث أولاً قبل فتح المداخلة.', 'info');
+                return;
+            }
+            adminManualLeft = false;
+            const started = await startAdminBroadcastWebRTC();
+            if (started) {
+                showToast('تم فتح المداخلة.', 'success');
+            }
+        }
+
+        async function closeAdminBroadcastWebRTC(showNotice = false) {
+            const engine = adminRtc; adminRtc = null; document.getElementById('webrtcContainerWrapper').classList.add('hidden');
+            document.getElementById('adminMediaHost').replaceChildren(); isAdminCameraOn = false; isAdminMicMuted = false; refreshRoomButtons();
+            if (engine) await engine.stop(); if (showNotice) showToast('تم إغلاق غرفة البث.', 'info');
+            syncAdminOpenCallButton();
+        }
+
+        async function leaveBroadcastAsAdmin() {
+            adminManualLeft = true;
+            await closeAdminBroadcastWebRTC(false);
+            showToast('خرجت من المداخلة وبقي البث حسب حالته الحالية.', 'info');
+        }
+
+        async function openListenerCallWebRTC() {
+            if (listenerCallRtc || callStarting || streamStatus !== 'live' || !currentListener || isAdminAuthenticated) return;
+            callStarting = true; closeStreamInviteModal();
+            const wrapper = document.getElementById('listenerCallWrapper'), host = document.getElementById('listenerMediaHost');
+            wrapper.classList.remove('hidden'); roomPlaceholder(host, 'جاري تحميل محرك الاتصال وتشغيل الميكروفون…');
+            const ready = await ensureWebRtcEngine();
+            if (!ready) {
+                callStarting = false;
+                wrapper.classList.add('hidden');
+                showToast('محرك الاتصال المباشر غير متاح حالياً.', 'error');
+                return;
+            }
+            const engine = new window.HadchiWebRTCEngine({ transport: window.HadchiSupabaseTransport, roomName: ROOM_NAME, peerId: uniquePeer('caller-' + currentListener.id), role: 'caller', videoAllowed: callMode === 'video', displayName: currentListener.first_name + ' ' + currentListener.last_name, ...roomCallbacks(host) });
+            listenerCallRtc = engine;
+            try { await stopListenerListenOnlyWebRTC(); engine.rtcConfig = await loadRtcConfig(); if (listenerCallRtc !== engine) return; await engine.start({ audio: true, video: false }); if (listenerCallRtc !== engine) return; engine.setMicrophoneMuted(micLocked); isListenerMicMuted = micLocked; renderLocal(host, engine); refreshRoomButtons(); wrapper.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+            catch (err) { if (listenerCallRtc === engine) { listenerCallRtc = null; wrapper.classList.add('hidden'); } if (currentListener) await apiRequest('leave_call', 'POST', { user_id: currentListener.id }); activeCallId = null; showToast('تعذر فتح الميكروفون: ' + err.message, 'error'); }
+            finally { callStarting = false; syncListenerBroadcastAudio(); }
+        }
+
+        async function closeListenerCallWebRTC(showNotice = true) {
+            const engine = listenerCallRtc; listenerCallRtc = null;
+            document.getElementById('listenerCallWrapper').classList.add('hidden'); document.getElementById('listenerMediaHost').replaceChildren();
+            activeCallId = null; micLocked = false; cameraLocked = false; isListenerMicMuted = false; isListenerCameraOn = false; refreshRoomButtons();
+            if (engine) { await engine.stop(); if (streamStatus === 'live' && currentListener && !isAdminAuthenticated && Number(currentListener.is_blocked) !== 1) { hasAcceptedListenOnly = true; isListenerAudioUnlocked = true; isListenerAudioMuted = false; } if (showNotice) showToast('انتهت المداخلة.', 'info'); }
+            syncListenerBroadcastAudio();
+        }
+
+        async function leaveCallAsListener() {
+            if (callTransition) return; callTransition = true;
+            try { await closeListenerCallWebRTC(false); if (currentListener) { const result = await apiRequest('leave_call', 'POST', { user_id: currentListener.id }); if (!result.ok) throw Error('تعذر إنهاء الطلب'); } showToast('غادرت المداخلة وعدت إلى الاستماع.', 'info'); }
+            catch (e) { showToast(e.message, 'error'); } finally { callTransition = false; syncListenerBroadcastAudio(); }
+        }
+
+        async function checkListenerCallStatus(data) {
+            const modal = document.getElementById('incomingCallModal');
+            if (!currentListener || isAdminAuthenticated || streamStatus !== 'live' || Number(currentListener.is_blocked) === 1) { pendingInvite = null; modal.classList.add('hidden'); if (listenerCallRtc) await closeListenerCallWebRTC(false); return; }
+            const req = data.latest_request;
+            if (listenerCallRtc && !inviteBusy && !callStarting && (!req || req.status !== 'accepted' || Number(req.id) !== activeCallId)) await closeListenerCallWebRTC(false);
+            if (listenerCallRtc && req?.status === 'accepted') {
+                micLocked = Number(req.mic_locked) === 1; cameraLocked = Number(req.camera_locked) === 1;
+                let changed = false; if (micLocked && !isListenerMicMuted) { isListenerMicMuted = true; listenerCallRtc.setMicrophoneMuted(true); changed = true; }
+                if (cameraLocked && listenerCallRtc.cameraOn) { await listenerCallRtc.removeLocalVideoTrack(); isListenerCameraOn = false; changed = true; }
+                if (changed) renderLocal(document.getElementById('listenerMediaHost'), listenerCallRtc); refreshRoomButtons();
+            }
+            pendingInvite = data.invitation || (req && ['calling', 'accepted'].includes(req.status) && !listenerCallRtc ? req : null);
+            if (pendingInvite && !inviteBusy && !callStarting && !callTransition && !listenerCallRtc) {
+                document.getElementById('incomingInviteTitle').textContent = 'دعوة: ' + modeLabel(pendingInvite.mode);
+                document.getElementById('incomingInviteText').textContent = pendingInvite.mode === 'listen' ? 'يمكنك مشاهدة وسماع المذيع دون تشغيل الميكروفون أو الكاميرا.' : pendingInvite.mode === 'audio' ? 'يمكنك التحدث والاستماع دون كاميرا.' : 'يمكنك التحدث ورؤية المتحدثين، وتشغيل الكاميرا اختيارياً.';
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+        async function respondToInvite(accept) {
+            if (inviteBusy || !pendingInvite || !currentListener) return;
+            inviteBusy = true; const req = pendingInvite; document.getElementById('incomingCallModal').classList.add('hidden');
+            try {
+                const { ok, data } = await apiRequest('respond_invite', 'POST', { user_id: currentListener.id, id: Number(req.id), accept });
+                if (!ok) { showToast(data.error || 'تعذر تحديث الدعوة', 'error'); return; }
+                pendingInvite = null;
+                if (accept) { if (data.mode === 'listen') joinListenOnlyMode(); else { callMode = data.mode; activeCallId = Number(req.id); micLocked = Number(req.mic_locked) === 1; cameraLocked = Number(req.camera_locked) === 1; await openListenerCallWebRTC(); } }
+                else showToast('تم رفض الدعوة.', 'info');
+            } catch (e) { showToast('تعذر الاتصال بالخادم', 'error'); } finally { inviteBusy = false; try { await refreshListenerSession(); } catch (_) {} }
+        }
+        function acceptIncomingCall() { return respondToInvite(true); }
+        function rejectIncomingCall() { return respondToInvite(false); }
+
+        function toggleAdminMic() { if (!adminRtc?.running) return; isAdminMicMuted = !isAdminMicMuted; adminRtc.setMicrophoneMuted(isAdminMicMuted); renderLocal(document.getElementById('adminMediaHost'), adminRtc); refreshRoomButtons(); }
+
+        async function toggleAdminCamera() { await changeRoomCamera(true); }
+
+        function toggleListenerMic() { if (!listenerCallRtc?.running || micLocked) return; isListenerMicMuted = !isListenerMicMuted; listenerCallRtc.setMicrophoneMuted(isListenerMicMuted); renderLocal(document.getElementById('listenerMediaHost'), listenerCallRtc); refreshRoomButtons(); }
+
+        async function toggleListenerCamera() { await changeRoomCamera(false); }
+        async function changeRoomCamera(admin) {
+            const engine = admin ? adminRtc : listenerCallRtc; if (!admin && (callMode !== 'video' || cameraLocked)) return; if (!engine?.running || !engine.localStream || cameraBusy) return;
+            const button = document.getElementById((admin ? 'admin' : 'listener') + 'RoomCam'); cameraBusy = true; button.disabled = true;
+            try {
+                if (engine.cameraOn) await engine.removeLocalVideoTrack();
+                else { const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); const track = stream.getVideoTracks()[0]; if (!track) throw Error('لا توجد كاميرا'); if (!admin && (cameraLocked || callMode !== 'video')) { track.stop(); return; } await engine.addLocalVideoTrack(track); track.addEventListener('ended', () => { if ((admin ? adminRtc : listenerCallRtc) === engine) { if (admin) isAdminCameraOn = false; else isListenerCameraOn = false; renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine); refreshRoomButtons(); } }); }
+                if ((admin ? adminRtc : listenerCallRtc) !== engine) return;
+                if (admin) isAdminCameraOn = engine.cameraOn; else isListenerCameraOn = engine.cameraOn; renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine); refreshRoomButtons();
+            } catch (e) { showToast('تعذر تشغيل الكاميرا: ' + e.message, 'error'); } finally { cameraBusy = false; button.disabled = false; refreshRoomButtons(); }
+        }
+
+        async function closeEmbeddedCall() {
+            const result = await apiRequest('end_all_calls', 'POST', {}, '', true);
+            if (!result.ok) {
+                showToast('تعذر إنهاء المداخلات.', 'error');
+                return;
+            }
+            if (streamStatus === 'live' && !adminRtc && !adminManualLeft) {
+                await startAdminBroadcastWebRTC();
+            }
+            showToast('تم إخراج جميع المتدخلين وبقيت أنت في المداخلة أمام المستمعين.', 'success');
+            await loadAdminData();
+        }
+
+        function showCustomConfirm(title, message, onConfirm) {
+            const modal = document.getElementById('customConfirmModal');
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+            modal.classList.remove('hidden');
+
+            const okBtn = document.getElementById('confirmOkBtn');
+            const cancelBtn = document.getElementById('confirmCancelBtn');
+
+            const newOkBtn = okBtn.cloneNode(true);
+            okBtn.parentNode.replaceChild(newOkBtn, okBtn);
+
+            const newCancelBtn = cancelBtn.cloneNode(true);
+            cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+
+            newOkBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+                onConfirm();
+            });
+
+            newCancelBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+            });
+        }
+
+        async function checkStreamStatus() {
+            const { ok, data } = await apiRequest('get_status');
+            if (!ok) return;
+
+            const rawStatus = data.is_live || 'offline';
+            const nextStatus = ['live', 'paused', 'offline'].includes(rawStatus) ? rawStatus : 'offline';
+
+            const badge = document.getElementById('pendingBadge');
+            if (badge && typeof data.waiting_count === 'number') {
+                badge.textContent = data.waiting_count;
+            }
+
+            if (previousStreamStatus !== null && previousStreamStatus !== nextStatus) {
+                if (nextStatus === 'live') {
+                    hasAcceptedListenOnly = false;
+                    hasRejectedStreamInvite = false;
+                    showToast('البث المباشر مفتوح الآن! غرفة الاستماع مفتوحة.', 'success');
+                } else if (nextStatus === 'paused') {
+                    showToast('تم إيقاف البث مؤقتاً.', 'info');
+                } else {
+                    showToast('تم إغلاق البث المباشر.', 'info');
+                }
+            }
+
+            if (nextStatus !== 'live') {
+                hasAcceptedListenOnly = false;
+                hasRejectedStreamInvite = false;
+                closeStreamInviteModal();
+            }
+
+            previousStreamStatus = nextStatus;
+            streamStatus = nextStatus;
+            updateStreamUI();
+        }
+
+        function updateStreamUI() {
+            const offlineBox = document.getElementById('streamOfflineState');
+            const pausedBox = document.getElementById('streamPausedState');
+            const onlineBox = document.getElementById('streamOnlineState');
+            const blockedBox = document.getElementById('streamBlockedState');
+
+            const openBtn = document.getElementById('adminOpenBtn');
+            const pauseBtn = document.getElementById('adminPauseBtn');
+            const closeBtn = document.getElementById('adminCloseBtn');
+
+            if (openBtn && pauseBtn && closeBtn) {
+                if (streamStatus === 'live') {
+                    openBtn.classList.add('hidden');
+                    pauseBtn.classList.remove('hidden');
+                    closeBtn.classList.remove('hidden');
+                } else if (streamStatus === 'paused') {
+                    openBtn.classList.remove('hidden');
+                    openBtn.innerHTML = `<i class="fa-solid fa-play"></i><span>استئناف البث</span>`;
+                    pauseBtn.classList.add('hidden');
+                    closeBtn.classList.remove('hidden');
+                } else {
+                    openBtn.classList.remove('hidden');
+                    openBtn.innerHTML = `<i class="fa-solid fa-tower-broadcast"></i><span>فتح البث</span>`;
+                    pauseBtn.classList.add('hidden');
+                    closeBtn.classList.add('hidden');
+                }
+            }
+
+            offlineBox.classList.add('hidden');
+            pausedBox.classList.add('hidden');
+            onlineBox.classList.add('hidden');
+            blockedBox.classList.add('hidden');
+
+            const rejoinBtn = document.getElementById('rejoinListenRoomBtn');
+            const isBlocked = !!(currentListener && Number(currentListener.is_blocked) === 1);
+            const inActiveCall = !!listenerCallRtc || callStarting || callTransition;
+
+            if (rejoinBtn) {
+                if (streamStatus === 'live' && !isAdminAuthenticated && !isBlocked && !inActiveCall && !hasAcceptedListenOnly) {
+                    rejoinBtn.classList.remove('hidden');
+                } else {
+                    rejoinBtn.classList.add('hidden');
+                }
+            }
+
+            if (isBlocked && !isAdminAuthenticated) blockedBox.classList.remove('hidden');
+            else if (streamStatus === 'live') onlineBox.classList.remove('hidden');
+            else if (streamStatus === 'paused') pausedBox.classList.remove('hidden');
+            else offlineBox.classList.remove('hidden');
+
+            syncListenerBroadcastAudio();
+            syncAdminOpenCallButton();
+        }
+
+        function rejoinListenRoom() {
+            hasRejectedStreamInvite = false;
+            joinListenOnlyMode();
+        }
+
+        async function setStreamStatus(status) {
+            if (statusChanging) return; statusChanging = true;
+            try {
+                const { ok, data } = await apiRequest('set_stream_status', 'POST', { status }, '', true);
+                if (!ok) {
+                    showToast('خطأ في تغيير حالة البث: ' + (data.error || ''), 'error');
+                    return;
+                }
+
+                previousStreamStatus = status;
+                streamStatus = status;
+                updateStreamUI(); updateInviteSelection();
+
+                if (status === 'live') {
+                    adminManualLeft = false;
+                    hasAcceptedListenOnly = false;
+                    hasRejectedStreamInvite = false;
+                    await startAdminBroadcastWebRTC();
+                    showToast('تم فتح البث المباشر!', 'success');
+                } else {
+                    adminManualLeft = false;
+                    hasAcceptedListenOnly = false;
+                    hasRejectedStreamInvite = false;
+                    closeStreamInviteModal();
+                    await closeAdminBroadcastWebRTC(false);
+                    showToast(status === 'paused' ? 'تم إيقاف البث مؤقتاً.' : 'تم إغلاق البث المباشر.', 'info');
+                }
+            } catch (e) { showToast('تعذر تغيير حالة البث: ' + e.message, 'error'); } finally { statusChanging = false; syncAdminOpenCallButton(); }
+        }
+
+        async function handleRegister(e) {
+            e.preventDefault();
+            const payload = {
+                first_name: document.getElementById('firstName').value.trim(),
+                last_name: document.getElementById('lastName').value.trim(),
+                email: document.getElementById('email').value.trim().toLowerCase(),
+                age: parseInt(document.getElementById('age').value, 10),
+                phone: document.getElementById('phone').value.trim(),
+                password: document.getElementById('password').value
+            };
+
+            if (payload.age < 18) {
+                showToast('يجب أن يكون عمرك 18 سنة فما فوق للتسجيل!', 'error');
+                return;
+            }
+
+            const { ok, data } = await apiRequest('register', 'POST', payload);
+            if (!ok) {
+                showToast(data.error || 'حدث خطأ أثناء التسجيل', 'error');
+            } else {
+                showToast(data.message || 'تم التسجيل. تحقق من بريدك الإلكتروني لتفعيل الحساب.', 'success');
+                document.getElementById('registrationForm').reset();
+                document.getElementById('loginEmail').value = payload.email;
+                document.getElementById('loginPassword').value = '';
+                showAuthMode(false);
+            }
+        }
+
+        async function resendVerification() {
+            const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+            if (!email) {
+                showToast('اكتب البريد الإلكتروني أولاً في خانة الدخول.', 'error');
+                document.getElementById('loginEmail').focus();
+                return;
+            }
+            const { ok, data } = await apiRequest('resend_verification', 'POST', { email });
+            showToast(ok ? (data.message || 'تم إرسال رابط جديد.') : (data.error || 'تعذر إعادة الإرسال.'), ok ? 'success' : 'error');
+        }
+
+        function showAuthMode(register) { registrationMode = register; syncAccountUI(); }
+        function syncAccountUI() {
+            const logged = !!currentListener || isAdminAuthenticated;
+            document.getElementById('authPanel').classList.toggle('hidden', logged);
+            document.getElementById('registerCard').classList.toggle('hidden', !registrationMode || logged);
+            document.getElementById('loginCard').classList.toggle('hidden', registrationMode || logged);
+            document.getElementById('listenerLoggedBox').classList.toggle('hidden', !currentListener || isAdminAuthenticated);
+            document.getElementById('navLogoutBtn').classList.toggle('hidden', !logged);
+            document.getElementById('navAdminBtn').classList.toggle('hidden', !isAdminAuthenticated);
+            document.getElementById('navHomeBtn').classList.toggle('hidden', !isAdminAuthenticated);
+            const adminView = document.getElementById('adminDashboardView');
+            const activeView = (isAdminAuthenticated && adminView && !adminView.classList.contains('hidden')) ? 'admin' : 'home';
+            syncNavButtons(activeView);
+            syncAdminOpenCallButton();
+        }
+        async function handleListenerLogin(e) {
+            e.preventDefault(); if (authBusy) return; authBusy = true;
+            const button = e.target.querySelector('[type=submit]'); button.disabled = true;
+            try {
+                const email = document.getElementById('loginEmail').value.trim().toLowerCase(), password = document.getElementById('loginPassword').value;
+                const { ok, data } = await apiRequest('login', 'POST', { email, password });
+                if (!ok || !data.token) { showToast(data.error || 'تعذر تسجيل الدخول', 'error'); return; }
+                document.getElementById('loginPassword').value = '';
+                if (data.role === 'admin') {
+                    await stopListenerListenOnlyWebRTC(); currentListener = null; userToken = ''; localStorage.removeItem('hadchi_listener'); localStorage.removeItem('hadchi_user_token');
+                    adminToken = data.token; isAdminAuthenticated = true; localStorage.setItem('hadchi_admin_token', adminToken); syncAccountUI(); await switchView('admin');
+                } else if (data.user) {
+                    clearStoredAdminToken(); currentListener = data.user; userToken = data.token; localStorage.setItem('hadchi_listener', JSON.stringify(data.user)); localStorage.setItem('hadchi_user_token', userToken); syncAccountUI(); await refreshListenerSession();
+                }
+                showToast('تم تسجيل الدخول', 'success');
+            } catch (e) { showToast('تعذر الاتصال بالخادم', 'error'); } finally { authBusy = false; button.disabled = false; }
+        }
+        async function logoutAccount() { if (isAdminAuthenticated) await lockAdminSession(); else await logoutListener(); }
+
+        async function refreshListenerSession() {
+            if (isAdminAuthenticated) {
+                syncAccountUI();
+                updateStreamUI();
+                return;
+            }
+            if (!currentListener) {
+                await closeListenerCallWebRTC(false);
+                syncAccountUI();
+                updateStreamUI();
+                return;
+            }
+
+            const sessionToken = userToken;
+            const { ok, status, data } = await apiRequest('listener_session', 'GET', null, `&user_id=${encodeURIComponent(currentListener.id)}`);
+            if (sessionToken !== userToken || !currentListener) return;
+            if (!ok && ![401, 403, 404].includes(status)) return;
+            if (!ok || !data.user) {
+                pendingInvite = null; document.getElementById('incomingCallModal').classList.add('hidden'); hasAcceptedListenOnly = false;
+                await closeListenerCallWebRTC(false);
+                await stopListenerListenOnlyWebRTC();
+                currentListener = null;
+                userToken = '';
+                localStorage.removeItem('hadchi_listener');
+                localStorage.removeItem('hadchi_user_token');
+                syncAccountUI();
+                updateStreamUI();
+                return;
+            }
+            currentListener = data.user;
+            localStorage.setItem('hadchi_listener', JSON.stringify(data.user));
+
+            syncAccountUI();
+            document.getElementById('loggedListenerName').textContent = `${currentListener.first_name} ${currentListener.last_name}`;
+
+            const statusBox = document.getElementById('listenerRequestStatusBox');
+            const reqData = ok ? data.latest_request : null;
+
+            if (Number(currentListener.is_blocked) === 1) {
+                await closeListenerCallWebRTC(false);
+                statusBox.innerHTML = `<span class="text-rose-600 font-bold"><i class="fa-solid fa-ban ml-1"></i> حسابك محظور (بلوك) من المشاركة والاستماع حالياً.</span>`;
+            } else if (reqData) {
+                if (listenerCallRtc && !inviteBusy && !callStarting && !['calling', 'accepted'].includes(reqData.status)) {
+                    await closeListenerCallWebRTC(false);
+                }
+                const mapStatus = {
+                    'waiting': '<span class="text-amber-600 font-bold">في الانتظار (قيد المراجعة من المذيع)</span>',
+                    'calling': '<span class="text-sky-600 font-bold animate-pulse">المذيع يطلب اتصالك الآن!</span>',
+                    'accepted': '<span class="text-emerald-600 font-bold">تم قبول طلب المداخلة.</span>',
+                    'rejected': '<span class="text-rose-600 font-bold">تم رفض طلب المداخلة.</span>',
+                    'ended': '<span class="text-slate-600 font-bold">تم إنهاء المداخلة — أنت الآن في وضع المستمع.</span>'
+                };
+                statusBox.innerHTML = `حالة الطلب: ${mapStatus[reqData.status] || reqData.status}`;
+            } else {
+                statusBox.textContent = 'لم تقم بإرسال أي طلب مداخلة في البث الحالي بعد.';
+            }
+
+            await checkListenerCallStatus(data);
+            updateStreamUI();
+        }
+
+        async function logoutListener() {
+            callTransition = true;
+            closeStreamInviteModal();
+            if (currentListener) try { await apiRequest('logout_listener', 'POST', { user_id: currentListener.id }); } catch (_) {}
+            await closeListenerCallWebRTC(false);
+            hasAcceptedListenOnly = false;
+            await stopListenerListenOnlyWebRTC();
+            hasRejectedStreamInvite = false;
+            currentListener = null; pendingInvite = null; document.getElementById('incomingCallModal').classList.add('hidden');
+            userToken = '';
+            localStorage.removeItem('hadchi_listener');
+            localStorage.removeItem('hadchi_user_token');
+            callTransition = false;
+            await refreshListenerSession();
+            showToast('تم تسجيل الخروج.', 'info');
+        }
+
+        function countWords(text) {
+            const trimmed = (text || '').trim();
+            return trimmed ? trimmed.split(/\s+/).length : 0;
+        }
+
+        function updateWordCounter() {
+            const textarea = document.getElementById('requestTopic');
+            const badge = document.getElementById('wordCountBadge');
+            const warning = document.getElementById('wordLimitWarning');
+            const submitBtn = document.getElementById('submitRequestBtn');
+
+            const words = countWords(textarea.value);
+            badge.textContent = `${words} / ${MAX_TOPIC_WORDS} كلمة`;
+
+            if (words > MAX_TOPIC_WORDS) {
+                badge.className = "text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700";
+                warning.classList.remove('hidden');
+                if (submitBtn) submitBtn.disabled = true;
+            } else {
+                badge.className = "text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600";
+                warning.classList.add('hidden');
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        }
+
+        function openRequestModal() {
+            if (isAdminAuthenticated) return;
+            if (!currentListener) {
+                showToast('خاصك تسجل الدخول أولاً باش تقدر تصيفط طلب مداخلة!', 'error');
+                showAuthMode(false); document.getElementById('loginEmail').focus();
+                return;
+            }
+            if (Number(currentListener.is_blocked) === 1) {
+                showToast('أنت محظور (بلوك) ولا يمكنك إرسال طلبات.', 'error');
+                return;
+            }
+            updateWordCounter();
+            document.getElementById('liveRequestModal').classList.remove('hidden');
+        }
+
+        function closeRequestModal() {
+            document.getElementById('liveRequestModal').classList.add('hidden');
+        }
+
+        async function submitLiveRequest(e) {
+            e.preventDefault();
+            if (!currentListener || Number(currentListener.is_blocked) === 1) return;
+
+            const topic = document.getElementById('requestTopic').value.trim();
+            if (!topic || countWords(topic) > MAX_TOPIC_WORDS) {
+                showToast('مسموح بـ 20 كلمة كحد أقصى في موضوع المداخلة!', 'error');
+                return;
+            }
+
+            const { ok, data } = await apiRequest('submit_request', 'POST', {
+                user_id: currentListener.id,
+                topic
+            });
+
+            if (!ok) {
+                showToast('خطأ في إرسال الطلب: ' + (data.error || ''), 'error');
+            } else {
+                showToast('تم إرسال طلب المداخلة للمذيع بنجاح!', 'success');
+                document.getElementById('requestTopic').value = '';
+                updateWordCounter();
+                closeRequestModal();
+                await refreshListenerSession();
+            }
+        }
+
+        function togglePasswordVisibility(inputId, iconId) {
+            const input = document.getElementById(inputId);
+            const icon = document.getElementById(iconId);
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.className = 'fa-regular fa-eye-slash';
+            } else {
+                input.type = 'password';
+                icon.className = 'fa-regular fa-eye';
+            }
+        }
+
+        function syncNavButtons(activeView) {
+            const homeBtn = document.getElementById('navHomeBtn');
+            const adminBtn = document.getElementById('navAdminBtn');
+            const activeClasses = ['bg-brand-50', 'text-brand-600', 'border', 'border-brand-200', 'shadow-sm'];
+            const inactiveClasses = ['text-slate-600', 'hover:bg-slate-100'];
+
+            if (homeBtn) {
+                const isHome = activeView === 'home';
+                activeClasses.forEach(c => homeBtn.classList.toggle(c, isHome));
+                inactiveClasses.forEach(c => homeBtn.classList.toggle(c, !isHome));
+            }
+            if (adminBtn) {
+                const isAdmin = activeView === 'admin';
+                activeClasses.forEach(c => adminBtn.classList.toggle(c, isAdmin));
+                inactiveClasses.forEach(c => adminBtn.classList.toggle(c, !isAdmin));
+            }
+        }
+
+        async function switchView(target) {
+            const admin = target === 'admin' && isAdminAuthenticated && !!adminToken;
+            document.getElementById('homeView').classList.toggle('hidden', admin);
+            document.getElementById('adminDashboardView').classList.toggle('hidden', !admin);
+            syncAccountUI();
+            syncNavButtons(admin ? 'admin' : 'home');
+            if (admin) {
+                await stopListenerListenOnlyWebRTC();
+                await loadAdminData(true);
+                syncAdminOpenCallButton();
+            } else {
+                await checkStreamStatus();
+                if (currentListener && !isAdminAuthenticated) await refreshListenerSession();
+            }
+        }
+        function switchAdminTab(tab) {
+            const tabs = [
+                ['live', 'adminLiveTab', 'tabLiveRequestsBtn'],
+                ['registrations', 'adminRegistrationsTab', 'tabRegistrationsBtn'],
+                ['invites', 'adminInvitesTab', 'tabInvitesBtn']
+            ];
+            for (const [name, panelId, btnId] of tabs) {
+                const panel = document.getElementById(panelId);
+                const btn = document.getElementById(btnId);
+                const isCurrent = name === tab;
+                if (panel) panel.classList.toggle('hidden', !isCurrent);
+                if (btn) {
+                    btn.className = isCurrent ? 'admin-tab active' : 'admin-tab';
+                }
+            }
+            if (tab === 'invites') renderInviteUsers();
+        }
+        async function lockAdminSession() {
+            if (streamStatus === 'live' || streamStatus === 'paused') {
+                try { await apiRequest('set_stream_status', 'POST', { status: 'offline' }, '', true); } catch (_) {}
+            }
+            adminManualLeft = false;
+            await closeAdminBroadcastWebRTC(false);
+            clearStoredAdminToken();
+            users = [];
+            liveRequests = [];
+            selectedInviteUsers.clear();
+            syncAccountUI();
+            await switchView('home');
+            showToast('تم تسجيل الخروج', 'info');
+        }
+        function syncAdminButtonVisibility() { syncAccountUI(); }
+
+        async function loadAdminData(silent = false) {
+            if (!adminToken) {
+                isAdminAuthenticated = false;
+                syncAdminButtonVisibility(false);
+                if (!silent) showToast('غير مسموح لك بالوصول! خاص بالمذيع فقط.', 'error');
+                await switchView('home');
+                return;
+            }
+
+            const sessionToken = adminToken;
+            let result;
+            try {
+                result = await apiRequest('admin_data', 'GET', null, '', true);
+            } catch (_) {
+                return;
+            }
+            if (sessionToken !== adminToken) return;
+            const { ok, status, data } = result;
+            if (!ok) {
+                if (status === 401) {
+                    await closeAdminBroadcastWebRTC(false);
+                    clearStoredAdminToken();
+                    if (!silent) showToast(data.error || 'انتهت صلاحية جلسة الأدمن، يرجى تسجيل الدخول مجدداً.', 'error');
+                    await switchView('home');
+                }
+                return;
+            }
+
+            isAdminAuthenticated = true;
+            users = data.users || [];
+            liveRequests = data.requests || [];
+            streamStatus = data.is_live || 'offline';
+            updateStreamUI();
+
+            document.getElementById('totalUsersCountBadge').textContent = users.length;
+            const waitingCount = liveRequests.filter(r => r.status === 'waiting').length;
+            document.getElementById('liveRequestsCountBadge').textContent = waitingCount;
+            document.getElementById('pendingBadge').textContent = waitingCount;
+
+            renderLiveRequestsTable();
+            renderUsersTable(); renderInviteUsers(); renderInviteHistory(); updateHistoryButtons();
+            document.querySelectorAll('#usersTableBody tr').forEach(tr => [...tr.cells].forEach((td, i) => td.dataset.label = ['الاسم', 'العمر', 'البريد', 'الهاتف', 'الحماية', 'التسجيل', 'الحالة', 'الإجراءات'][i]));
+        }
+
+        async function updateLiveRequestStatus(reqId, newStatus, mode = 'video') {
+            const { ok, data } = await apiRequest('update_request_status', 'POST', {
+                id: reqId,
+                status: newStatus, mode
+            }, '', true);
+
+            if (!ok) {
+                showToast('خطأ في تحديث الطلب: ' + (data.error || ''), 'error');
+            } else {
+                if (newStatus === 'accepted' && streamStatus === 'live') await startAdminBroadcastWebRTC();
+                showToast('تم تحديث حالة طلب المداخلة.', 'success');
+                await loadAdminData();
+            }
+        }
+
+        function isHistoryEntry(row, origin) {
+            return row.origin === origin && ['ended', 'rejected'].includes(row.status);
+        }
+        function updateHistoryButtons() {
+            for (const [origin, id] of [['request', 'clearRequestHistoryBtn'], ['invite', 'clearInviteHistoryBtn']]) {
+                const count = liveRequests.filter(row => isHistoryEntry(row, origin)).length;
+                const btn = document.getElementById(id);
+                btn.disabled = historyBusy.has(origin) || count === 0;
+                btn.setAttribute('aria-busy', String(historyBusy.has(origin)));
+            }
+        }
+        function clearHistory(origin) {
+            if (!['request', 'invite'].includes(origin) || !isAdminAuthenticated || historyBusy.has(origin) || !liveRequests.some(row => isHistoryEntry(row, origin))) return;
+            const label = origin === 'request' ? 'المداخلات' : 'الدعوات';
+            showCustomConfirm('حذف سجل ' + label, 'سيتم حذف جميع السجلات المنتهية والمرفوضة نهائياً. ستبقى الطلبات والدعوات المعلقة والمشاركات الجارية دون تغيير.', async () => {
+                if (historyBusy.has(origin) || !isAdminAuthenticated) return;
+                historyBusy.add(origin);
+                updateHistoryButtons();
+                try {
+                    const { ok, data } = await apiRequest('clear_history', 'POST', { origin, confirm: true }, '', true);
+                    if (!ok) { showToast(data.error || 'تعذر حذف السجل.', 'error'); return; }
+                    liveRequests = liveRequests.filter(row => !isHistoryEntry(row, origin));
+                    renderLiveRequestsTable(); renderInviteHistory();
+                    showToast('تم حذف ' + Number(data.deleted || 0) + ' من سجل ' + label + '.', 'success');
+                    try { await loadAdminData(true); } catch (_) {}
+                } catch (_) {
+                    showToast('تعذر الاتصال بالخادم. تحقق من السجل قبل إعادة المحاولة.', 'error');
+                } finally {
+                    historyBusy.delete(origin);
+                    updateHistoryButtons();
+                }
+            });
+        }
+
+        function deleteLiveRequest(reqId) {
+            showCustomConfirm(
+                "مسح الطلب نهائياً",
+                "هل تريد مسح هذا الطلب من قائمة البث؟",
+                async () => {
+                    const { ok, data } = await apiRequest('delete_request', 'POST', { id: reqId }, '', true);
+                    if (ok) {
+                        showToast('تم مسح الطلب بنجاح.', 'success');
+                        await loadAdminData();
+                    } else {
+                        showToast('خطأ في مسح الطلب: ' + (data.error || ''), 'error');
+                    }
+                }
+            );
+        }
+
+        async function toggleUserBlock(userId, blockState) {
+            const { ok, data } = await apiRequest('toggle_block', 'POST', {
+                user_id: userId,
+                is_blocked: blockState
+            }, '', true);
+
+            if (!ok) {
+                showToast('خطأ في تحديث البلوك: ' + (data.error || ''), 'error');
+            } else {
+                showToast(blockState ? 'تم عمل بلوك للمستخدم ومنعه من البث والطلبات.' : 'تم إلغاء البلوك عن المستخدم.', blockState ? 'error' : 'success');
+                await loadAdminData();
+            }
+        }
+
+        function deleteUser(id) {
+            showCustomConfirm(
+                "حذف الحساب نهائياً",
+                "هل أنت متأكد من أنك تريد حذف هذا الحساب؟ لا يمكن التراجع عن هذا الإجراء.",
+                async () => {
+                    const { ok, data } = await apiRequest('delete_user', 'POST', { user_id: id }, '', true);
+                    if (ok) {
+                        showToast('تم حذف الحساب بنجاح.', 'success');
+                        await loadAdminData();
+                    } else {
+                        showToast('خطأ في الحذف: ' + (data.error || ''), 'error');
+                    }
+                }
+            );
+        }
+
+        function actionButton(label, action, cls = 'neutral') { return `<button class="table-action ${cls}" onclick="${action}">${label}</button>`; }
+        function requestActions(r) {
+            const id = Number(r.id), uid = Number(r.user_id), u = users.find(x => Number(x.id) === uid), blocked = Number(u?.is_blocked) === 1;
+            if (['ended', 'rejected'].includes(r.status)) return actionButton('حذف', `deleteLiveRequest(${id})`, 'danger');
+            if (r.status === 'waiting') return (blocked ? '' : actionButton('قبول صوت', `updateLiveRequestStatus(${id},'accepted','audio')`, 'positive') + actionButton('قبول فيديو', `updateLiveRequestStatus(${id},'accepted','video')`, 'positive')) + actionButton('رفض', `updateLiveRequestStatus(${id},'rejected')`, 'danger') + actionButton(blocked ? 'إلغاء الحظر' : 'حظر', `toggleUserBlock(${uid},${!blocked})`);
+            if (r.status === 'calling') return actionButton('إلغاء الدعوة', `updateLiveRequestStatus(${id},'ended')`, 'danger');
+            if (r.status === 'accepted' && r.mode === 'listen') return actionButton('حذف الدعوة', `deleteLiveRequest(${id})`, 'danger');
+            if (r.status === 'accepted') return (actionButton(Number(r.mic_locked) ? 'السماح بالصوت' : 'كتم الميكروفون', `moderateCall(${id},'mic_locked',${!Number(r.mic_locked)})`) + (r.mode === 'video' ? actionButton(Number(r.camera_locked) ? 'السماح بالكاميرا' : 'إيقاف الكاميرا', `moderateCall(${id},'camera_locked',${!Number(r.camera_locked)})`) : '') + actionButton('إنهاء المداخلة', `updateLiveRequestStatus(${id},'ended')`, 'danger'));
+            return '';
+        }
+        async function moderateCall(id, field, locked) { const { ok, data } = await apiRequest('moderate_call', 'POST', { id, field, locked }, '', true); if (!ok) showToast(data.error || 'تعذر تنفيذ الإجراء', 'error'); await loadAdminData(); }
+        function renderLiveRequestsTable() {
+            const tbody = document.getElementById('liveRequestsTableBody'), rows = liveRequests.filter(r => r.origin !== 'invite');
+            document.getElementById('emptyLiveRequests').classList.toggle('hidden', rows.length > 0);
+            tbody.innerHTML = rows.map(r => `<tr><td data-label="المستمع"><strong>${escapeHtml(r.full_name)}</strong><small>${escapeHtml(r.email)}</small></td><td data-label="العمر والهاتف">${escapeHtml(r.age)} سنة <small>${escapeHtml(r.phone)}</small></td><td data-label="الموضوع">${escapeHtml(r.topic)}</td><td data-label="الحالة">${requestLabel(r.status)}${r.status !== 'waiting' ? ' · ' + modeLabel(r.mode) : ''}</td><td data-label="الإجراءات"><div class="table-actions">${requestActions(r)}</div></td></tr>`).join('');
+        }
+        function eligibleInviteUsers() { const q = document.getElementById('inviteSearch').value.trim().toLowerCase(); return users.filter(u => !Number(u.is_blocked) && u.email_verified_at && (`${u.first_name} ${u.last_name} ${u.email}`).toLowerCase().includes(q)); }
+        function renderInviteUsers() {
+            const host = document.getElementById('inviteUsers'); const eligible = users.filter(u => !Number(u.is_blocked) && u.email_verified_at).map(u => Number(u.id));
+            selectedInviteUsers = new Set([...selectedInviteUsers].filter(id => eligible.includes(id)));
+            host.innerHTML = eligibleInviteUsers().map(u => `<label class="invite-person"><input type="checkbox" ${selectedInviteUsers.has(Number(u.id)) ? 'checked' : ''} onchange="toggleInviteUser(${Number(u.id)},this.checked)"><span><strong>${escapeHtml(u.first_name)} ${escapeHtml(u.last_name)}</strong><small>${escapeHtml(u.email)}</small></span><span class="invite-online ${Number(u.is_online) ? 'online' : ''}">${Number(u.is_online) ? 'متصل' : 'غير متصل'}</span></label>`).join('') || '<p class="invite-empty">لا توجد حسابات مفعلة مطابقة.</p>';
+            updateInviteSelection();
+        }
+        function updateInviteSelection() { document.getElementById('inviteSelectionCount').textContent = selectedInviteUsers.size + ' محدد'; document.getElementById('sendInvitesBtn').disabled = streamStatus !== 'live' || !selectedInviteUsers.size || inviteBusy; document.getElementById('inviteAvailability').textContent = streamStatus === 'live' ? 'تظهر الدعوة للمدعو عند فتح الموقع خلال البث.' : 'يجب فتح البث قبل إرسال الدعوات.'; }
+        function toggleInviteUser(id, checked) { if (checked) selectedInviteUsers.add(id); else selectedInviteUsers.delete(id); updateInviteSelection(); }
+        function selectInviteUsers(all) { if (all) eligibleInviteUsers().forEach(u => selectedInviteUsers.add(Number(u.id))); else selectedInviteUsers.clear(); renderInviteUsers(); }
+        async function sendInvitations() { if (inviteBusy || !selectedInviteUsers.size || streamStatus !== 'live') return; inviteBusy = true; updateInviteSelection(); try { const mode = document.querySelector('input[name=inviteMode]:checked').value; const { ok, data } = await apiRequest('invite_users', 'POST', { user_ids: [...selectedInviteUsers], mode }, '', true); if (!ok) { showToast(data.error || 'تعذر إرسال الدعوات', 'error'); return; } showToast(`تم إرسال ${data.sent.length} دعوة${data.skipped.length ? '، وتجاوز ' + data.skipped.length + ' حساب' : ''}`, 'success'); data.sent.forEach(id => selectedInviteUsers.delete(Number(id))); await loadAdminData(); } finally { inviteBusy = false; updateInviteSelection(); } }
+        function renderInviteHistory() { const rows = liveRequests.filter(r => r.origin === 'invite'); document.getElementById('inviteCount').textContent = rows.filter(r => r.status === 'calling').length; document.getElementById('inviteHistory').innerHTML = rows.map(r => `<article class="invite-history-row"><div><strong>${escapeHtml(r.full_name)}</strong><small>${modeLabel(r.mode)} · ${requestLabel(r.status)}</small></div><div class="table-actions">${requestActions(r)}</div></article>`).join('') || '<p class="invite-empty">لا توجد دعوات مرسلة بعد.</p>'; }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            ['all', 'active', 'inactive', 'blocked'].forEach(f => {
+                const btn = document.getElementById(`filterBtn-${f}`);
+                btn.className = (f === filter)
+                    ? "px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white whitespace-nowrap"
+                    : "px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap";
+            });
+            renderUsersTable();
+        }
+
+        function formatRegistrationDate(dateStr) {
+            if (!dateStr) return '-';
+            const d = new Date(dateStr.replace(' ', 'T'));
+            if (isNaN(d.getTime())) return '-';
+            return d.toLocaleDateString('ar-MA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+        }
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('usersTableBody');
+            const emptyState = document.getElementById('emptyState');
+            const searchValue = document.getElementById('searchInput') ? document.getElementById('searchInput').value.toLowerCase().trim() : '';
+
+            tbody.innerHTML = '';
+
+            const filtered = users.filter(user => {
+                const blocked = Number(user.is_blocked) === 1;
+                const onlineNow = !blocked && Number(user.is_online) === 1;
+                const matchesFilter = currentFilter === 'all' ||
+                    (currentFilter === 'blocked' && blocked) ||
+                    (currentFilter === 'active' && onlineNow) ||
+                    (currentFilter === 'inactive' && !blocked && !onlineNow);
+                const fullName = `${escapeHtml(user.first_name)} ${escapeHtml(user.last_name)}`.toLowerCase();
+                const matchesSearch = fullName.includes(searchValue) ||
+                    (user.email && user.email.toLowerCase().includes(searchValue)) ||
+                    (user.phone && user.phone.includes(searchValue));
+                return matchesFilter && matchesSearch;
+            });
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                filtered.forEach(user => {
+                    const blocked = Number(user.is_blocked) === 1;
+                    const onlineNow = !blocked && Number(user.is_online) === 1;
+
+                    let statusBadge = '';
+                    if (blocked) {
+                        statusBadge = `<span class="bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1"><i class="fa-solid fa-ban"></i> محظور</span>`;
+                    } else if (onlineNow) {
+                        statusBadge = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> نشط الآن</span>`;
+                    } else {
+                        statusBadge = `<span class="bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-400"></span> غير نشط</span>`;
+                    }
+
+                    const tr = document.createElement('tr');
+                    tr.className = blocked ? "bg-rose-50/40" : "hover:bg-slate-50 transition-colors";
+                    tr.innerHTML = `
+                        <td class="px-4 py-3.5 font-bold text-slate-900">${escapeHtml(user.first_name)} ${escapeHtml(user.last_name)}</td>
+                        <td class="px-4 py-3.5 font-bold">${escapeHtml(user.age || '-')}</td>
+                        <td class="px-4 py-3.5 font-mono text-xs" dir="ltr">${escapeHtml(user.email)}</td>
+                        <td class="px-4 py-3.5 font-mono text-xs" dir="ltr">${escapeHtml(user.phone)}</td>
+                        <td class="px-4 py-3.5 text-xs font-bold text-emerald-700">حماية Supabase Auth</td>
+                        <td class="px-4 py-3.5 text-xs font-semibold text-slate-600 whitespace-nowrap">${formatRegistrationDate(user.created_at)}</td>
+                        <td class="px-4 py-3.5">${statusBadge}</td>
+                        <td class="px-4 py-3.5 text-center">
+                            <div class="flex items-center justify-center gap-1.5">
+                                ${blocked
+                                    ? `<button onclick="toggleUserBlock('${user.id}', false)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">إلغاء البلوك</button>`
+                                    : `<button onclick="toggleUserBlock('${user.id}', true)" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-rose-400 text-xs font-bold">بلوك</button>`
+                                }
+                                <button onclick="deleteUser('${user.id}')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs" title="حذف">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    [...tr.cells].forEach((td, i) => td.dataset.label = ['الاسم', 'العمر', 'البريد', 'الهاتف', 'الحماية', 'التسجيل', 'الحالة', 'الإجراءات'][i]); tbody.appendChild(tr);
+                });
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 transition-all`;
+            toast.innerHTML = '<i class="fa-solid fa-circle-info"></i><span></span>'; toast.querySelector('span').textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 4000);
+        }
+    </script>
+</body>
+</html>
