@@ -6,7 +6,7 @@
     <title>هادشي لي وقع معايا - البث المباشر والتسجيل</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="webrtc-engine.js?v=5"></script>
+    <script src="webrtc-engine.js?v=6"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -29,7 +29,16 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
+    <style>
+        button:not(.is-off):not(.is-on):not(.active):focus {
+            outline: none;
+            box-shadow: none;
+        }
+        button {
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between text-slate-800 antialiased selection:bg-brand-500 selection:text-white">
 
@@ -47,12 +56,12 @@
                 </div>
 
                 <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                    <button id="navLogoutBtn" onclick="logoutAccount()" class="hidden nav-logout shrink-0" aria-label="تسجيل الخروج"><i class="fa-solid fa-right-from-bracket"></i><span>خروج</span></button>
-                    <button id="navHomeBtn" onclick="switchView('home')" class="hidden px-3 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 flex items-center gap-1.5 text-slate-600 hover:bg-slate-100 whitespace-nowrap shrink-0">
+                    <button id="navLogoutBtn" type="button" onclick="logoutAccount()" class="hidden nav-logout shrink-0" aria-label="تسجيل الخروج"><i class="fa-solid fa-right-from-bracket"></i><span>خروج</span></button>
+                    <button id="navHomeBtn" type="button" onclick="switchView('home')" class="hidden px-3 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 flex items-center gap-1.5 text-slate-600 hover:bg-slate-100 whitespace-nowrap shrink-0">
                         <i class="fa-solid fa-radio"></i>
                         <span>الرئيسية</span>
                     </button>
-                    <button id="navAdminBtn" onclick="switchView('admin')" class="hidden px-3 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 flex items-center gap-1.5 text-slate-600 hover:bg-slate-100 whitespace-nowrap shrink-0">
+                    <button id="navAdminBtn" type="button" onclick="switchView('admin')" class="hidden px-3 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 flex items-center gap-1.5 text-slate-600 hover:bg-slate-100 whitespace-nowrap shrink-0">
                         <i class="fa-solid fa-shield-halved text-amber-500"></i>
                         <span>الأدمن</span>
                         <span id="pendingBadge" class="bg-amber-500 text-white text-xs px-2 py-0.5 rounded-full font-bold">0</span>
@@ -124,7 +133,7 @@
                                 <span>انضمام إلى غرفة الاستماع</span>
                             </button>
 
-                            <button id="onlineBoxRequestBtn" onclick="openRequestModal()" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs sm:text-sm transition flex items-center justify-center gap-2">
+                            <button id="onlineBoxRequestBtn" type="button" onclick="openRequestModal()" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs sm:text-sm transition flex items-center justify-center gap-2">
                                 <i class="fa-solid fa-hand-sparkles"></i>
                                 <span>إرسال طلب مداخلة في البث</span>
                             </button>
@@ -146,14 +155,14 @@
                 <div id="listenerSilentRoomHost" class="room-grid"></div>
                 <div id="micPulseWrapper" hidden><i id="listenerMicIcon"></i></div>
                 <p id="listenerAudioHint" class="room-hint">استماع ومشاهدة فقط</p>
-                <button class="room-unlock" hidden onclick="unlockRoomAudio(this)">اضغط لتشغيل الصوت</button>
-                <div class="room-actions"><button id="muteListenerAudioBtn" onclick="toggleListenerMute()" class="listener-audio-btn"><i id="muteListenerBtnIcon" class="fa-solid fa-volume-xmark"></i><span id="muteListenerBtnText">كتم الصوت</span></button><button class="room-control room-primary" onclick="openRequestModal()"><i class="fa-solid fa-hand"></i><span>طلب مداخلة</span></button></div>
+                <button type="button" class="room-unlock" hidden onclick="unlockRoomAudio(this)">اضغط لتشغيل الصوت</button>
+                <div class="room-actions"><button type="button" id="muteListenerAudioBtn" onclick="toggleListenerMute()" class="listener-audio-btn"><i id="muteListenerBtnIcon" class="fa-solid fa-volume-xmark"></i><span id="muteListenerBtnText">كتم الصوت</span></button><button type="button" class="room-control room-primary" onclick="openRequestModal()"><i class="fa-solid fa-hand"></i><span>طلب مداخلة</span></button></div>
             </section>
             <section id="listenerCallWrapper" class="hidden room-panel" aria-label="غرفة المداخلة">
                 <header class="room-header"><div><span class="room-eyebrow">مداخلة مباشرة</span><h2>غرفة المتحدثين</h2><p>تحدث مع المذيع وبقية المتدخلين.</p></div><span class="room-status" data-state="connecting">جاري الاتصال</span></header>
                 <div id="listenerMediaHost" class="room-grid"></div>
-                <button class="room-unlock" hidden onclick="unlockRoomAudio(this)">اضغط لتشغيل الصوت</button>
-                <div class="room-actions"><button id="listenerRoomMic" class="room-control" onclick="toggleListenerMic()"><i class="fa-solid fa-microphone"></i><span>كتم الميكروفون</span></button><button id="listenerRoomCam" class="room-control" onclick="toggleListenerCamera()"><i class="fa-solid fa-video-slash"></i><span>تشغيل الكاميرا</span></button><button class="room-control room-danger" onclick="leaveCallAsListener()"><i class="fa-solid fa-phone-slash"></i><span>مغادرة</span></button></div>
+                <button type="button" class="room-unlock" hidden onclick="unlockRoomAudio(this)">اضغط لتشغيل الصوت</button>
+                <div class="room-actions"><button type="button" id="listenerRoomMic" class="room-control" onclick="toggleListenerMic()"><i class="fa-solid fa-microphone"></i><span>كتم الميكروفون</span></button><button type="button" id="listenerRoomCam" class="room-control" onclick="toggleListenerCamera()"><i class="fa-solid fa-video-slash"></i><span>تشغيل الكاميرا</span></button><button type="button" class="room-control room-danger" onclick="leaveCallAsListener()"><i class="fa-solid fa-phone-slash"></i><span>مغادرة</span></button></div>
             </section>
 
             <div id="authPanel" class="auth-panel">
@@ -251,9 +260,9 @@
                     <button type="button" onclick="resendVerification()" class="text-xs text-brand-700 hover:underline font-bold">
                         ما وصلاتنيش رسالة التفعيل؟ إعادة إرسال الرابط
                     </button>
-
                 </div>
             </div>
+
             <div id="listenerLoggedBox" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                 <div class="flex items-center justify-between">
                     <div>
@@ -282,15 +291,15 @@
                         <i class="fa-solid fa-video"></i>
                         <span>فتح مداخلة</span>
                     </button>
-                    <button id="adminOpenBtn" onclick="setStreamStatus('live')" class="px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shadow-md">
+                    <button id="adminOpenBtn" type="button" onclick="setStreamStatus('live')" class="px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shadow-md">
                         <i class="fa-solid fa-tower-broadcast"></i>
                         <span>فتح البث</span>
                     </button>
-                    <button id="adminPauseBtn" onclick="setStreamStatus('paused')" class="hidden px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white shadow-md">
+                    <button id="adminPauseBtn" type="button" onclick="setStreamStatus('paused')" class="hidden px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white shadow-md">
                         <i class="fa-solid fa-pause"></i>
                         <span>إيقاف مؤقت</span>
                     </button>
-                    <button id="adminCloseBtn" onclick="setStreamStatus('offline')" class="hidden px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white shadow-md">
+                    <button id="adminCloseBtn" type="button" onclick="setStreamStatus('offline')" class="hidden px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white shadow-md">
                         <i class="fa-solid fa-microphone-slash"></i>
                         <span>إغلاق البث</span>
                     </button>
@@ -300,8 +309,14 @@
             <section id="webrtcContainerWrapper" class="hidden room-panel" aria-label="استوديو البث">
                 <header class="room-header"><div><span class="room-eyebrow">استوديو المذيع</span><h2>غرفة البث المباشر</h2><p>إدارة المتحدثين والصوت والكاميرا.</p></div><span class="room-status" data-state="connecting">جاري الاتصال</span></header>
                 <div id="adminMediaHost" class="room-grid"></div>
-                <button class="room-unlock" hidden onclick="unlockRoomAudio(this)">اضغط لتشغيل الصوت</button>
-                <div class="room-actions"><button id="adminRoomRetry" class="room-control" onclick="startAdminBroadcastWebRTC()" hidden><i class="fa-solid fa-rotate-right"></i><span>إعادة الاتصال</span></button><button id="adminRoomMic" class="room-control" onclick="toggleAdminMic()"><i class="fa-solid fa-microphone"></i><span>كتم الميكروفون</span></button><button id="adminRoomCam" class="room-control" onclick="toggleAdminCamera()"><i class="fa-solid fa-video-slash"></i><span>تشغيل الكاميرا</span></button><button class="room-control room-danger" onclick="closeEmbeddedCall()"><i class="fa-solid fa-phone-slash"></i><span>إنهاء المداخلة</span></button><button id="adminLeaveCallBtn" type="button" class="room-control" onclick="leaveBroadcastAsAdmin()"><i class="fa-solid fa-right-from-bracket"></i><span>الخروج من المداخلة</span></button></div>
+                <button type="button" class="room-unlock" hidden onclick="unlockRoomAudio(this)">اضغط لتشغيل الصوت</button>
+                <div class="room-actions">
+                    <button type="button" id="adminRoomRetry" class="room-control" onclick="startAdminBroadcastWebRTC()" hidden><i class="fa-solid fa-rotate-right"></i><span>إعادة الاتصال</span></button>
+                    <button type="button" id="adminRoomMic" class="room-control" onclick="toggleAdminMic()"><i class="fa-solid fa-microphone"></i><span>كتم الميكروفون</span></button>
+                    <button type="button" id="adminRoomCam" class="room-control" onclick="toggleAdminCamera()"><i class="fa-solid fa-video-slash"></i><span>تشغيل الكاميرا</span></button>
+                    <button type="button" class="room-control room-danger" onclick="closeEmbeddedCall()"><i class="fa-solid fa-phone-slash"></i><span>إنهاء المداخلة</span></button>
+                    <button type="button" id="adminLeaveCallBtn" class="room-control" onclick="leaveBroadcastAsAdmin()"><i class="fa-solid fa-right-from-bracket"></i><span>الخروج من المداخلة</span></button>
+                </div>
             </section>
 
             <div class="admin-tabs flex items-center gap-2 border-b border-slate-200 pb-2">
@@ -313,17 +328,18 @@
             <div id="adminInvitesTab" class="hidden invite-panel">
                 <div class="invite-head"><div><h2>دعوة المشاركين</h2><p>اختر شخصاً أو عدة أشخاص، ثم حدد نوع المشاركة.</p></div><span id="inviteSelectionCount">0 محدد</span></div>
                 <input id="inviteSearch" type="search" placeholder="البحث بالاسم أو البريد" oninput="renderInviteUsers()" class="invite-search">
-                <div class="invite-select-tools"><button onclick="selectInviteUsers(true)">تحديد الظاهرين</button><button onclick="selectInviteUsers(false)">إلغاء التحديد</button></div>
+                <div class="invite-select-tools"><button type="button" onclick="selectInviteUsers(true)">تحديد الظاهرين</button><button type="button" onclick="selectInviteUsers(false)">إلغاء التحديد</button></div>
                 <div id="inviteUsers" class="invite-users"></div>
                 <fieldset class="invite-modes"><legend>نوع الدعوة</legend>
                     <label><input type="radio" name="inviteMode" value="listen" checked> <i class="fa-solid fa-headphones"></i> الاستماع فقط</label>
                     <label><input type="radio" name="inviteMode" value="audio"> <i class="fa-solid fa-microphone"></i> مداخلة صوتية</label>
                     <label><input type="radio" name="inviteMode" value="video"> <i class="fa-solid fa-video"></i> صوت وصورة</label>
                 </fieldset>
-                <button id="sendInvitesBtn" class="invite-send" onclick="sendInvitations()" disabled><i class="fa-solid fa-paper-plane"></i> إرسال الدعوات</button>
+                <button type="button" id="sendInvitesBtn" class="invite-send" onclick="sendInvitations()" disabled><i class="fa-solid fa-paper-plane"></i> إرسال الدعوات</button>
                 <p id="inviteAvailability" class="text-xs text-slate-500"></p>
                 <div class="history-header"><h3 class="font-bold">الدعوات المرسلة</h3><button type="button" id="clearInviteHistoryBtn" class="clear-history-btn" onclick="clearHistory('invite')" disabled><i class="fa-solid fa-trash-can" aria-hidden="true"></i> حذف سجل الدعوات</button></div><div id="inviteHistory" class="invite-history"></div>
             </div>
+
             <div id="adminLiveTab" class="space-y-4">
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                     <div class="p-4 bg-slate-50 border-b border-slate-200 history-header">
@@ -365,10 +381,10 @@
                     </div>
 
                     <div class="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
-                        <button onclick="setFilter('all')" id="filterBtn-all" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white whitespace-nowrap">الكل</button>
-                        <button onclick="setFilter('active')" id="filterBtn-active" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">نشط (متصل)</button>
-                        <button onclick="setFilter('inactive')" id="filterBtn-inactive" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">غير نشط</button>
-                        <button onclick="setFilter('blocked')" id="filterBtn-blocked" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">محظور (بلوك)</button>
+                        <button type="button" onclick="setFilter('all')" id="filterBtn-all" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-900 text-white whitespace-nowrap">الكل</button>
+                        <button type="button" onclick="setFilter('active')" id="filterBtn-active" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">نشط (متصل)</button>
+                        <button type="button" onclick="setFilter('inactive')" id="filterBtn-inactive" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">غير نشط</button>
+                        <button type="button" onclick="setFilter('blocked')" id="filterBtn-blocked" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">محظور (بلوك)</button>
                     </div>
                 </div>
 
@@ -425,8 +441,8 @@
                 <p class="text-xs text-slate-500 mt-1"><span id="incomingInviteText">المذيع يدعوك إلى البث.</span></p>
             </div>
             <div class="grid grid-cols-2 gap-3 pt-2">
-                <button onclick="rejectIncomingCall()" class="px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs transition">رفض</button>
-                <button onclick="acceptIncomingCall()" class="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition">قبول الانضمام</button>
+                <button type="button" onclick="rejectIncomingCall()" class="px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs transition">رفض</button>
+                <button type="button" onclick="acceptIncomingCall()" class="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition">قبول الانضمام</button>
             </div>
         </div>
     </div>
@@ -441,8 +457,8 @@
                 <p id="confirmMessage" class="text-xs text-slate-500 mt-1">هل أنت متأكد من تنفيذ هذا الإجراء نهائياً؟</p>
             </div>
             <div class="grid grid-cols-2 gap-3 pt-2">
-                <button id="confirmCancelBtn" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition">إلغاء</button>
-                <button id="confirmOkBtn" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md shadow-rose-600/30 transition">نعم، متأكد</button>
+                <button type="button" id="confirmCancelBtn" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition">إلغاء</button>
+                <button type="button" id="confirmOkBtn" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md shadow-rose-600/30 transition">نعم، متأكد</button>
             </div>
         </div>
     </div>
@@ -451,7 +467,7 @@
         <div class="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 sm:p-8">
             <div class="flex items-center justify-between mb-4">
                 <h3 class="text-lg font-extrabold text-slate-900">طلب مداخلة في البث المباشر</h3>
-                <button onclick="closeRequestModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center">
+                <button type="button" onclick="closeRequestModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -495,6 +511,7 @@
             : null;
 
         let signalingChannel = null;
+        let signalingReady = false;
         const signalingHandlers = new Set();
 
         function ensureSignalingChannel() {
@@ -506,7 +523,9 @@
                     try { fn(payload); } catch (_) {}
                 }
             });
-            signalingChannel.subscribe();
+            signalingChannel.subscribe((status) => {
+                signalingReady = (status === 'SUBSCRIBED');
+            });
             return signalingChannel;
         }
 
@@ -515,7 +534,7 @@
             sendSignal(payload) {
                 const ch = ensureSignalingChannel();
                 if (!ch) return Promise.resolve();
-                return ch.send({ type: 'broadcast', event: 'signal', payload });
+                return ch.send({ type: 'broadcast', event: 'signal', payload }).catch(() => {});
             },
             onSignal(handler) {
                 ensureSignalingChannel();
@@ -530,6 +549,7 @@
         let currentFilter = 'all';
         let streamStatus = 'offline';
         let previousStreamStatus = null;
+        let manualStatusTimestamp = 0;
         let hasAcceptedListenOnly = false;
         let hasRejectedStreamInvite = false;
         let adminManualLeft = false;
@@ -930,7 +950,7 @@
                         const sent = [];
                         const skipped = [];
                         for (const uid of (payload.user_ids || [])) {
-                            const target = users.find(u => Number(u.id) === Number(uid));
+                            const target = users.find(u => String(u.id) === String(uid));
                             if (!target || Number(target.is_blocked) === 1) {
                                 skipped.push(uid);
                                 continue;
@@ -999,7 +1019,7 @@
             if (autoSyncInterval) clearInterval(autoSyncInterval);
             autoSyncInterval = setInterval(async () => {
                 await syncAllLiveData();
-            }, 3000);
+            }, 3500);
         }
 
         async function syncAllLiveData() {
@@ -1263,9 +1283,31 @@
             }
             const engine = new window.HadchiWebRTCEngine({ transport: window.HadchiSupabaseTransport, roomName: ROOM_NAME, peerId: uniquePeer('broadcaster'), role: 'broadcaster', displayName: 'المذيع', ...roomCallbacks(host) });
             adminRtc = engine;
-            try { engine.rtcConfig = await loadRtcConfig(); if (adminRtc !== engine) return false; await engine.start({ audio: true, video: false }); if (adminRtc !== engine) return false; renderLocal(host, engine); refreshRoomButtons(); if (![...engine.peers.values()].some(e => e.pc.connectionState === 'connected')) { const label = wrapper.querySelector('.room-status'); label.textContent = 'جاهز للبث'; label.dataset.state = 'connected'; } return true; }
-            catch (err) { if (adminRtc === engine) { adminRtc = null; document.getElementById('adminRoomRetry').hidden = false; roomPlaceholder(host, 'تعذر تشغيل الميكروفون. أعد المحاولة.'); } showToast('تعذر تشغيل الميكروفون: ' + err.message, 'error'); return false; }
-            finally { adminStarting = false; syncAdminOpenCallButton(); }
+            try {
+                engine.rtcConfig = await loadRtcConfig();
+                if (adminRtc !== engine) return false;
+                await engine.start({ audio: true, video: false });
+                if (adminRtc !== engine) return false;
+                renderLocal(host, engine);
+                refreshRoomButtons();
+                if (![...engine.peers.values()].some(e => e.pc.connectionState === 'connected')) {
+                    const label = wrapper.querySelector('.room-status');
+                    label.textContent = 'جاهز للبث';
+                    label.dataset.state = 'connected';
+                }
+                return true;
+            } catch (err) {
+                if (adminRtc === engine) {
+                    adminRtc = null;
+                    document.getElementById('adminRoomRetry').hidden = false;
+                    roomPlaceholder(host, 'تعذر تشغيل الميكروفون. أعد المحاولة.');
+                }
+                showToast('تعذر تشغيل الميكروفون: ' + err.message, 'error');
+                return false;
+            } finally {
+                adminStarting = false;
+                syncAdminOpenCallButton();
+            }
         }
 
         async function openAdminCallManually() {
@@ -1330,7 +1372,7 @@
             const modal = document.getElementById('incomingCallModal');
             if (!currentListener || isAdminAuthenticated || streamStatus !== 'live' || Number(currentListener.is_blocked) === 1) { pendingInvite = null; modal.classList.add('hidden'); if (listenerCallRtc) await closeListenerCallWebRTC(false); return; }
             const req = data.latest_request;
-            if (listenerCallRtc && !inviteBusy && !callStarting && (!req || req.status !== 'accepted' || Number(req.id) !== activeCallId)) await closeListenerCallWebRTC(false);
+            if (listenerCallRtc && !inviteBusy && !callStarting && (!req || req.status !== 'accepted' || String(req.id) !== String(activeCallId))) await closeListenerCallWebRTC(false);
             if (listenerCallRtc && req?.status === 'accepted') {
                 micLocked = Number(req.mic_locked) === 1; cameraLocked = Number(req.camera_locked) === 1;
                 let changed = false; if (micLocked && !isListenerMicMuted) { isListenerMicMuted = true; listenerCallRtc.setMicrophoneMuted(true); changed = true; }
@@ -1350,10 +1392,10 @@
             if (inviteBusy || !pendingInvite || !currentListener) return;
             inviteBusy = true; const req = pendingInvite; document.getElementById('incomingCallModal').classList.add('hidden');
             try {
-                const { ok, data } = await apiRequest('respond_invite', 'POST', { user_id: currentListener.id, id: Number(req.id), accept });
+                const { ok, data } = await apiRequest('respond_invite', 'POST', { user_id: currentListener.id, id: req.id, accept });
                 if (!ok) { showToast(data.error || 'تعذر تحديث الدعوة', 'error'); return; }
                 pendingInvite = null;
-                if (accept) { if (data.mode === 'listen') joinListenOnlyMode(); else { callMode = data.mode; activeCallId = Number(req.id); micLocked = Number(req.mic_locked) === 1; cameraLocked = Number(req.camera_locked) === 1; await openListenerCallWebRTC(); } }
+                if (accept) { if (data.mode === 'listen') joinListenOnlyMode(); else { callMode = data.mode; activeCallId = req.id; micLocked = Number(req.mic_locked) === 1; cameraLocked = Number(req.camera_locked) === 1; await openListenerCallWebRTC(); } }
                 else showToast('تم رفض الدعوة.', 'info');
             } catch (e) { showToast('تعذر الاتصال بالخادم', 'error'); } finally { inviteBusy = false; try { await refreshListenerSession(); } catch (_) {} }
         }
@@ -1372,9 +1414,24 @@
             const button = document.getElementById((admin ? 'admin' : 'listener') + 'RoomCam'); cameraBusy = true; button.disabled = true;
             try {
                 if (engine.cameraOn) await engine.removeLocalVideoTrack();
-                else { const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); const track = stream.getVideoTracks()[0]; if (!track) throw Error('لا توجد كاميرا'); if (!admin && (cameraLocked || callMode !== 'video')) { track.stop(); return; } await engine.addLocalVideoTrack(track); track.addEventListener('ended', () => { if ((admin ? adminRtc : listenerCallRtc) === engine) { if (admin) isAdminCameraOn = false; else isListenerCameraOn = false; renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine); refreshRoomButtons(); } }); }
+                else {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+                    const track = stream.getVideoTracks()[0];
+                    if (!track) throw Error('لا توجد كاميرا');
+                    if (!admin && (cameraLocked || callMode !== 'video')) { track.stop(); return; }
+                    await engine.addLocalVideoTrack(track);
+                    track.addEventListener('ended', () => {
+                        if ((admin ? adminRtc : listenerCallRtc) === engine) {
+                            if (admin) isAdminCameraOn = false; else isListenerCameraOn = false;
+                            renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
+                            refreshRoomButtons();
+                        }
+                    });
+                }
                 if ((admin ? adminRtc : listenerCallRtc) !== engine) return;
-                if (admin) isAdminCameraOn = engine.cameraOn; else isListenerCameraOn = engine.cameraOn; renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine); refreshRoomButtons();
+                if (admin) isAdminCameraOn = engine.cameraOn; else isListenerCameraOn = engine.cameraOn;
+                renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
+                refreshRoomButtons();
             } catch (e) { showToast('تعذر تشغيل الكاميرا: ' + e.message, 'error'); } finally { cameraBusy = false; button.disabled = false; refreshRoomButtons(); }
         }
 
@@ -1426,6 +1483,11 @@
             const badge = document.getElementById('pendingBadge');
             if (badge && typeof data.waiting_count === 'number') {
                 badge.textContent = data.waiting_count;
+            }
+
+            if (Date.now() - manualStatusTimestamp < 5000 && nextStatus !== streamStatus) {
+                updateStreamUI();
+                return;
             }
 
             if (previousStreamStatus !== null && previousStreamStatus !== nextStatus) {
@@ -1511,7 +1573,9 @@
         }
 
         async function setStreamStatus(status) {
-            if (statusChanging) return; statusChanging = true;
+            if (statusChanging) return;
+            statusChanging = true;
+            manualStatusTimestamp = Date.now();
             try {
                 const { ok, data } = await apiRequest('set_stream_status', 'POST', { status }, '', true);
                 if (!ok) {
@@ -1521,7 +1585,8 @@
 
                 previousStreamStatus = status;
                 streamStatus = status;
-                updateStreamUI(); updateInviteSelection();
+                updateStreamUI();
+                updateInviteSelection();
 
                 if (status === 'live') {
                     adminManualLeft = false;
@@ -1537,7 +1602,12 @@
                     await closeAdminBroadcastWebRTC(false);
                     showToast(status === 'paused' ? 'تم إيقاف البث مؤقتاً.' : 'تم إغلاق البث المباشر.', 'info');
                 }
-            } catch (e) { showToast('تعذر تغيير حالة البث: ' + e.message, 'error'); } finally { statusChanging = false; syncAdminOpenCallButton(); }
+            } catch (e) {
+                showToast('تعذر تغيير حالة البث: ' + e.message, 'error');
+            } finally {
+                statusChanging = false;
+                syncAdminOpenCallButton();
+            }
         }
 
         async function handleRegister(e) {
@@ -1870,7 +1940,9 @@
             isAdminAuthenticated = true;
             users = data.users || [];
             liveRequests = data.requests || [];
-            streamStatus = data.is_live || 'offline';
+            if (Date.now() - manualStatusTimestamp >= 5000) {
+                streamStatus = data.is_live || streamStatus || 'offline';
+            }
             updateStreamUI();
 
             document.getElementById('totalUsersCountBadge').textContent = users.length;
@@ -1978,14 +2050,16 @@
             );
         }
 
-        function actionButton(label, action, cls = 'neutral') { return `<button class="table-action ${cls}" onclick="${action}">${label}</button>`; }
+        function actionButton(label, action, cls = 'neutral') { return `<button type="button" class="table-action ${cls}" onclick="${action}">${label}</button>`; }
         function requestActions(r) {
-            const id = Number(r.id), uid = Number(r.user_id), u = users.find(x => Number(x.id) === uid), blocked = Number(u?.is_blocked) === 1;
-            if (['ended', 'rejected'].includes(r.status)) return actionButton('حذف', `deleteLiveRequest(${id})`, 'danger');
-            if (r.status === 'waiting') return (blocked ? '' : actionButton('قبول صوت', `updateLiveRequestStatus(${id},'accepted','audio')`, 'positive') + actionButton('قبول فيديو', `updateLiveRequestStatus(${id},'accepted','video')`, 'positive')) + actionButton('رفض', `updateLiveRequestStatus(${id},'rejected')`, 'danger') + actionButton(blocked ? 'إلغاء الحظر' : 'حظر', `toggleUserBlock(${uid},${!blocked})`);
-            if (r.status === 'calling') return actionButton('إلغاء الدعوة', `updateLiveRequestStatus(${id},'ended')`, 'danger');
-            if (r.status === 'accepted' && r.mode === 'listen') return actionButton('حذف الدعوة', `deleteLiveRequest(${id})`, 'danger');
-            if (r.status === 'accepted') return (actionButton(Number(r.mic_locked) ? 'السماح بالصوت' : 'كتم الميكروفون', `moderateCall(${id},'mic_locked',${!Number(r.mic_locked)})`) + (r.mode === 'video' ? actionButton(Number(r.camera_locked) ? 'السماح بالكاميرا' : 'إيقاف الكاميرا', `moderateCall(${id},'camera_locked',${!Number(r.camera_locked)})`) : '') + actionButton('إنهاء المداخلة', `updateLiveRequestStatus(${id},'ended')`, 'danger'));
+            const id = r.id, u = users.find(x => String(x.id) === String(r.user_id) || (r.email && x.email && String(x.email).toLowerCase() === String(r.email).toLowerCase()));
+            const uid = u ? u.id : r.user_id;
+            const blocked = Number(u?.is_blocked) === 1;
+            if (['ended', 'rejected'].includes(r.status)) return actionButton('حذف', `deleteLiveRequest('${escapeHtml(id)}')`, 'danger');
+            if (r.status === 'waiting') return (blocked ? '' : actionButton('قبول صوت', `updateLiveRequestStatus('${escapeHtml(id)}','accepted','audio')`, 'positive') + actionButton('قبول فيديو', `updateLiveRequestStatus('${escapeHtml(id)}','accepted','video')`, 'positive')) + actionButton('رفض', `updateLiveRequestStatus('${escapeHtml(id)}','rejected')`, 'danger') + actionButton(blocked ? 'إلغاء الحظر' : 'حظر', `toggleUserBlock('${escapeHtml(uid)}',${!blocked})`);
+            if (r.status === 'calling') return actionButton('إلغاء الدعوة', `updateLiveRequestStatus('${escapeHtml(id)}','ended')`, 'danger');
+            if (r.status === 'accepted' && r.mode === 'listen') return actionButton('حذف الدعوة', `deleteLiveRequest('${escapeHtml(id)}')`, 'danger');
+            if (r.status === 'accepted') return (actionButton(Number(r.mic_locked) ? 'السماح بالصوت' : 'كتم الميكروفون', `moderateCall('${escapeHtml(id)}','mic_locked',${!Number(r.mic_locked)})`) + (r.mode === 'video' ? actionButton(Number(r.camera_locked) ? 'السماح بالكاميرا' : 'إيقاف الكاميرا', `moderateCall('${escapeHtml(id)}','camera_locked',${!Number(r.camera_locked)})`) : '') + actionButton('إنهاء المداخلة', `updateLiveRequestStatus('${escapeHtml(id)}','ended')`, 'danger'));
             return '';
         }
         async function moderateCall(id, field, locked) { const { ok, data } = await apiRequest('moderate_call', 'POST', { id, field, locked }, '', true); if (!ok) showToast(data.error || 'تعذر تنفيذ الإجراء', 'error'); await loadAdminData(); }
@@ -1994,17 +2068,21 @@
             document.getElementById('emptyLiveRequests').classList.toggle('hidden', rows.length > 0);
             tbody.innerHTML = rows.map(r => `<tr><td data-label="المستمع"><strong>${escapeHtml(r.full_name)}</strong><small>${escapeHtml(r.email)}</small></td><td data-label="العمر والهاتف">${escapeHtml(r.age)} سنة <small>${escapeHtml(r.phone)}</small></td><td data-label="الموضوع">${escapeHtml(r.topic)}</td><td data-label="الحالة">${requestLabel(r.status)}${r.status !== 'waiting' ? ' · ' + modeLabel(r.mode) : ''}</td><td data-label="الإجراءات"><div class="table-actions">${requestActions(r)}</div></td></tr>`).join('');
         }
-        function eligibleInviteUsers() { const q = document.getElementById('inviteSearch').value.trim().toLowerCase(); return users.filter(u => !Number(u.is_blocked) && u.email_verified_at && (`${u.first_name} ${u.last_name} ${u.email}`).toLowerCase().includes(q)); }
+        function eligibleInviteUsers() {
+            const q = document.getElementById('inviteSearch').value.trim().toLowerCase();
+            return users.filter(u => !Number(u.is_blocked) && (`${u.first_name || ''} ${u.last_name || ''} ${u.email || ''}`).toLowerCase().includes(q));
+        }
         function renderInviteUsers() {
-            const host = document.getElementById('inviteUsers'); const eligible = users.filter(u => !Number(u.is_blocked) && u.email_verified_at).map(u => Number(u.id));
-            selectedInviteUsers = new Set([...selectedInviteUsers].filter(id => eligible.includes(id)));
-            host.innerHTML = eligibleInviteUsers().map(u => `<label class="invite-person"><input type="checkbox" ${selectedInviteUsers.has(Number(u.id)) ? 'checked' : ''} onchange="toggleInviteUser(${Number(u.id)},this.checked)"><span><strong>${escapeHtml(u.first_name)} ${escapeHtml(u.last_name)}</strong><small>${escapeHtml(u.email)}</small></span><span class="invite-online ${Number(u.is_online) ? 'online' : ''}">${Number(u.is_online) ? 'متصل' : 'غير متصل'}</span></label>`).join('') || '<p class="invite-empty">لا توجد حسابات مفعلة مطابقة.</p>';
+            const host = document.getElementById('inviteUsers');
+            const eligible = users.filter(u => !Number(u.is_blocked)).map(u => String(u.id));
+            selectedInviteUsers = new Set([...selectedInviteUsers].filter(id => eligible.includes(String(id))));
+            host.innerHTML = eligibleInviteUsers().map(u => `<label class="invite-person"><input type="checkbox" ${selectedInviteUsers.has(String(u.id)) ? 'checked' : ''} onchange="toggleInviteUser('${escapeHtml(u.id)}',this.checked)"><span><strong>${escapeHtml(u.first_name)} ${escapeHtml(u.last_name)}</strong><small>${escapeHtml(u.email)}</small></span><span class="invite-online ${Number(u.is_online) ? 'online' : ''}">${Number(u.is_online) ? 'متصل' : 'غير متصل'}</span></label>`).join('') || '<p class="invite-empty">لا توجد حسابات مطابقة.</p>';
             updateInviteSelection();
         }
         function updateInviteSelection() { document.getElementById('inviteSelectionCount').textContent = selectedInviteUsers.size + ' محدد'; document.getElementById('sendInvitesBtn').disabled = streamStatus !== 'live' || !selectedInviteUsers.size || inviteBusy; document.getElementById('inviteAvailability').textContent = streamStatus === 'live' ? 'تظهر الدعوة للمدعو عند فتح الموقع خلال البث.' : 'يجب فتح البث قبل إرسال الدعوات.'; }
-        function toggleInviteUser(id, checked) { if (checked) selectedInviteUsers.add(id); else selectedInviteUsers.delete(id); updateInviteSelection(); }
-        function selectInviteUsers(all) { if (all) eligibleInviteUsers().forEach(u => selectedInviteUsers.add(Number(u.id))); else selectedInviteUsers.clear(); renderInviteUsers(); }
-        async function sendInvitations() { if (inviteBusy || !selectedInviteUsers.size || streamStatus !== 'live') return; inviteBusy = true; updateInviteSelection(); try { const mode = document.querySelector('input[name=inviteMode]:checked').value; const { ok, data } = await apiRequest('invite_users', 'POST', { user_ids: [...selectedInviteUsers], mode }, '', true); if (!ok) { showToast(data.error || 'تعذر إرسال الدعوات', 'error'); return; } showToast(`تم إرسال ${data.sent.length} دعوة${data.skipped.length ? '، وتجاوز ' + data.skipped.length + ' حساب' : ''}`, 'success'); data.sent.forEach(id => selectedInviteUsers.delete(Number(id))); await loadAdminData(); } finally { inviteBusy = false; updateInviteSelection(); } }
+        function toggleInviteUser(id, checked) { const key = String(id); if (checked) selectedInviteUsers.add(key); else selectedInviteUsers.delete(key); updateInviteSelection(); }
+        function selectInviteUsers(all) { if (all) eligibleInviteUsers().forEach(u => selectedInviteUsers.add(String(u.id))); else selectedInviteUsers.clear(); renderInviteUsers(); }
+        async function sendInvitations() { if (inviteBusy || !selectedInviteUsers.size || streamStatus !== 'live') return; inviteBusy = true; updateInviteSelection(); try { const mode = document.querySelector('input[name=inviteMode]:checked').value; const { ok, data } = await apiRequest('invite_users', 'POST', { user_ids: [...selectedInviteUsers], mode }, '', true); if (!ok) { showToast(data.error || 'تعذر إرسال الدعوات', 'error'); return; } showToast(`تم إرسال ${data.sent.length} دعوة${data.skipped.length ? '، وتجاوز ' + data.skipped.length + ' حساب' : ''}`, 'success'); data.sent.forEach(id => selectedInviteUsers.delete(String(id))); await loadAdminData(); } finally { inviteBusy = false; updateInviteSelection(); } }
         function renderInviteHistory() { const rows = liveRequests.filter(r => r.origin === 'invite'); document.getElementById('inviteCount').textContent = rows.filter(r => r.status === 'calling').length; document.getElementById('inviteHistory').innerHTML = rows.map(r => `<article class="invite-history-row"><div><strong>${escapeHtml(r.full_name)}</strong><small>${modeLabel(r.mode)} · ${requestLabel(r.status)}</small></div><div class="table-actions">${requestActions(r)}</div></article>`).join('') || '<p class="invite-empty">لا توجد دعوات مرسلة بعد.</p>'; }
 
         function setFilter(filter) {
@@ -2020,7 +2098,7 @@
 
         function formatRegistrationDate(dateStr) {
             if (!dateStr) return '-';
-            const d = new Date(dateStr.replace(' ', 'T'));
+            const d = new Date(String(dateStr).replace(' ', 'T'));
             if (isNaN(d.getTime())) return '-';
             return d.toLocaleDateString('ar-MA', { year: 'numeric', month: '2-digit', day: '2-digit' });
         }
@@ -2076,10 +2154,10 @@
                         <td class="px-4 py-3.5 text-center">
                             <div class="flex items-center justify-center gap-1.5">
                                 ${blocked
-                                    ? `<button onclick="toggleUserBlock('${user.id}', false)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">إلغاء البلوك</button>`
-                                    : `<button onclick="toggleUserBlock('${user.id}', true)" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-rose-400 text-xs font-bold">بلوك</button>`
+                                    ? `<button type="button" onclick="toggleUserBlock('${escapeHtml(user.id)}', false)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">إلغاء البلوك</button>`
+                                    : `<button type="button" onclick="toggleUserBlock('${escapeHtml(user.id)}', true)" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-rose-400 text-xs font-bold">بلوك</button>`
                                 }
-                                <button onclick="deleteUser('${user.id}')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs" title="حذف">
+                                <button type="button" onclick="deleteUser('${escapeHtml(user.id)}')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs" title="حذف">
                                     <i class="fa-solid fa-trash"></i>
                                 </button>
                             </div>
