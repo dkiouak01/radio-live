@@ -6,7 +6,7 @@
     <title>هادشي لي وقع معايا - البث المباشر والتسجيل</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="webrtc-engine.js?v=7"></script>
+    <script src="webrtc-engine.js?v=9"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -29,7 +29,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=10">
     <style>
         button:not(.is-off):not(.is-on):not(.active):focus {
             outline: none;
@@ -345,7 +345,7 @@
                     <div class="p-4 bg-slate-50 border-b border-slate-200 history-header">
                         <h3 class="font-extrabold text-sm text-slate-800">طلبات المداخلة الواردة في البث المباشر</h3>
                         <div class="history-tools">
-                            <button type="button" onclick="loadAdminData()" class="text-xs text-brand-600 hover:underline font-bold flex items-center gap-1"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> تحديث القائمة</button>
+                            <button type="button" onclick="loadAdminData(false, true)" class="text-xs text-brand-600 hover:underline font-bold flex items-center gap-1"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> تحديث القائمة</button>
                             <button type="button" id="clearRequestHistoryBtn" class="clear-history-btn" onclick="clearHistory('request')" disabled><i class="fa-solid fa-trash-can" aria-hidden="true"></i> حذف سجل المداخلات</button>
                         </div>
                     </div>
@@ -545,6 +545,7 @@
 
         let users = [];
         let liveRequests = [];
+        let lastAdminSnapshotKey = '';
         const historyBusy = new Set();
         let currentFilter = 'all';
         let streamStatus = 'offline';
@@ -681,9 +682,11 @@
             if (action === 'set_stream_status') {
                 const { data: existing } = await supabaseClient.from('stream_status').select('id').limit(1).maybeSingle();
                 if (existing?.id) {
-                    await supabaseClient.from('stream_status').update({ status: payload.status, is_live: payload.status }).eq('id', existing.id);
+                    const { error } = await supabaseClient.from('stream_status').update({ status: payload.status, is_live: payload.status }).eq('id', existing.id);
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
                 } else {
-                    await supabaseClient.from('stream_status').insert({ status: payload.status, is_live: payload.status });
+                    const { error } = await supabaseClient.from('stream_status').insert({ status: payload.status, is_live: payload.status });
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
                 }
                 return { ok: true, status: 200, data: { status: payload.status } };
             }
@@ -1017,26 +1020,29 @@
             }
 
             syncAccountUI();
-            await syncAllLiveData();
+            await syncAllLiveData(true);
             startAutoSyncLoop();
         };
 
         function startAutoSyncLoop() {
             if (autoSyncInterval) clearInterval(autoSyncInterval);
             autoSyncInterval = setInterval(async () => {
-                await syncAllLiveData();
-            }, 3500);
+                if (streamStatus === 'live' || adminRtc || adminStarting || statusChanging || endingCalls || syncing) {
+                    return;
+                }
+                await syncAllLiveData(false);
+            }, 10000);
         }
 
-        async function syncAllLiveData() {
-            if (syncing) return;
+        async function syncAllLiveData(forceRender = false) {
+            if (syncing || statusChanging) return;
             syncing = true;
             try {
                 await checkStreamStatus();
                 if (currentListener && !isAdminAuthenticated) await refreshListenerSession(false);
                 const adminView = document.getElementById('adminDashboardView');
                 if ((isAdminAuthenticated || (adminView && !adminView.classList.contains('hidden'))) && adminToken) {
-                    await loadAdminData(true);
+                    await loadAdminData(true, forceRender);
                 }
             } catch (error) {
                 console.warn('Live sync:', error);
@@ -1273,6 +1279,13 @@
             openCallBtn.classList.toggle('hidden', !show);
         }
 
+        function forceStopMediaTracks(stream) {
+            if (!stream || typeof stream.getTracks !== 'function') return;
+            stream.getTracks().forEach(t => {
+                try { t.stop(); } catch (_) {}
+            });
+        }
+
         async function startAdminBroadcastWebRTC() {
             const wrapper = document.getElementById('webrtcContainerWrapper'), host = document.getElementById('adminMediaHost');
             if (!isAdminAuthenticated || !adminToken) return false;
@@ -1329,9 +1342,25 @@
         }
 
         async function closeAdminBroadcastWebRTC(showNotice = false) {
-            const engine = adminRtc; adminRtc = null; document.getElementById('webrtcContainerWrapper').classList.add('hidden');
-            document.getElementById('adminMediaHost').replaceChildren(); isAdminCameraOn = false; isAdminMicMuted = false; refreshRoomButtons();
-            if (engine) await engine.stop(); if (showNotice) showToast('تم إغلاق غرفة البث.', 'info');
+            const engine = adminRtc;
+            adminRtc = null;
+            const wrapper = document.getElementById('webrtcContainerWrapper');
+            const host = document.getElementById('adminMediaHost');
+            if (wrapper) wrapper.classList.add('hidden');
+            if (host) {
+                host.querySelectorAll('video, audio').forEach(el => {
+                    if (el.srcObject) forceStopMediaTracks(el.srcObject);
+                });
+                host.replaceChildren();
+            }
+            if (engine) {
+                forceStopMediaTracks(engine.localStream);
+                try { await engine.stop(); } catch (_) {}
+            }
+            isAdminCameraOn = false;
+            isAdminMicMuted = false;
+            refreshRoomButtons();
+            if (showNotice) showToast('تم إغلاق غرفة البث.', 'info');
             syncAdminOpenCallButton();
         }
 
@@ -1362,7 +1391,16 @@
 
         async function closeListenerCallWebRTC(showNotice = true) {
             const engine = listenerCallRtc; listenerCallRtc = null;
-            document.getElementById('listenerCallWrapper').classList.add('hidden'); document.getElementById('listenerMediaHost').replaceChildren();
+            const wrapper = document.getElementById('listenerCallWrapper');
+            const host = document.getElementById('listenerMediaHost');
+            if (wrapper) wrapper.classList.add('hidden');
+            if (host) {
+                host.querySelectorAll('video, audio').forEach(el => {
+                    if (el.srcObject) forceStopMediaTracks(el.srcObject);
+                });
+                host.replaceChildren();
+            }
+            if (engine) forceStopMediaTracks(engine.localStream);
             activeCallId = null; micLocked = false; cameraLocked = false; isListenerMicMuted = false; isListenerCameraOn = false; refreshRoomButtons();
             if (engine) { await engine.stop(); if (streamStatus === 'live' && currentListener && !isAdminAuthenticated && Number(currentListener.is_blocked) !== 1) { hasAcceptedListenOnly = true; isListenerAudioUnlocked = true; isListenerAudioMuted = false; } if (showNotice) showToast('انتهت المداخلة.', 'info'); }
             syncListenerBroadcastAudio();
@@ -1419,8 +1457,10 @@
             const engine = admin ? adminRtc : listenerCallRtc; if (!admin && (callMode !== 'video' || cameraLocked)) return; if (!engine?.running || !engine.localStream || cameraBusy) return;
             const button = document.getElementById((admin ? 'admin' : 'listener') + 'RoomCam'); cameraBusy = true; button.disabled = true;
             try {
-                if (engine.cameraOn) await engine.removeLocalVideoTrack();
-                else {
+                if (engine.cameraOn) {
+                    engine.localStream.getVideoTracks().forEach(t => forceStopMediaTracks(new MediaStream([t])));
+                    await engine.removeLocalVideoTrack();
+                } else {
                     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
                     const track = stream.getVideoTracks()[0];
                     if (!track) throw Error('لا توجد كاميرا');
@@ -1452,7 +1492,7 @@
                     await startAdminBroadcastWebRTC();
                 }
                 showToast('تم إنهاء المداخلات بنجاح.', 'success');
-                await loadAdminData(true);
+                await loadAdminData(true, true);
             } finally {
                 endingCalls = false;
             }
@@ -1484,6 +1524,7 @@
         }
 
         async function checkStreamStatus() {
+            if (statusChanging) return;
             const { ok, data } = await apiRequest('get_status');
             if (!ok) return;
 
@@ -1495,7 +1536,7 @@
                 badge.textContent = data.waiting_count;
             }
 
-            if (Date.now() - manualStatusTimestamp < 5000 && nextStatus !== streamStatus) {
+            if (Date.now() - manualStatusTimestamp < 15000 && nextStatus !== streamStatus) {
                 updateStreamUI();
                 return;
             }
@@ -1516,6 +1557,9 @@
                 hasAcceptedListenOnly = false;
                 hasRejectedStreamInvite = false;
                 closeStreamInviteModal();
+                if (adminRtc || adminStarting) {
+                    await closeAdminBroadcastWebRTC(false);
+                }
             }
 
             previousStreamStatus = nextStatus;
@@ -1879,7 +1923,7 @@
             syncNavButtons(admin ? 'admin' : 'home');
             if (admin) {
                 await stopListenerListenOnlyWebRTC();
-                await loadAdminData(true);
+                await loadAdminData(true, true);
                 syncAdminOpenCallButton();
             } else {
                 await checkStreamStatus();
@@ -1912,6 +1956,7 @@
             clearStoredAdminToken();
             users = [];
             liveRequests = [];
+            lastAdminSnapshotKey = '';
             selectedInviteUsers.clear();
             syncAccountUI();
             await switchView('home');
@@ -1919,7 +1964,7 @@
         }
         function syncAdminButtonVisibility() { syncAccountUI(); }
 
-        async function loadAdminData(silent = false) {
+        async function loadAdminData(silent = false, forceRender = false) {
             if (!adminToken) {
                 isAdminAuthenticated = false;
                 syncAdminButtonVisibility(false);
@@ -1948,10 +1993,19 @@
             }
 
             isAdminAuthenticated = true;
-            users = data.users || [];
-            liveRequests = data.requests || [];
-            if (Date.now() - manualStatusTimestamp >= 5000) {
-                streamStatus = data.is_live || streamStatus || 'offline';
+            const nextUsers = data.users || [];
+            const nextRequests = data.requests || [];
+            const nextLive = data.is_live || streamStatus || 'offline';
+            const snapshotKey = JSON.stringify({
+                u: nextUsers.map(x => [x.id, x.is_blocked, x.is_online, x.first_name, x.last_name]),
+                r: nextRequests.map(x => [x.id, x.status, x.mode, x.mic_locked, x.camera_locked]),
+                s: nextLive
+            });
+
+            users = nextUsers;
+            liveRequests = nextRequests;
+            if (Date.now() - manualStatusTimestamp >= 15000) {
+                streamStatus = nextLive;
             }
             updateStreamUI();
 
@@ -1960,9 +2014,15 @@
             document.getElementById('liveRequestsCountBadge').textContent = waitingCount;
             document.getElementById('pendingBadge').textContent = waitingCount;
 
-            renderLiveRequestsTable();
-            renderUsersTable(); renderInviteUsers(); renderInviteHistory(); updateHistoryButtons();
-            document.querySelectorAll('#usersTableBody tr').forEach(tr => [...tr.cells].forEach((td, i) => td.dataset.label = ['الاسم', 'العمر', 'البريد', 'الهاتف', 'الحماية', 'التسجيل', 'الحالة', 'الإجراءات'][i]));
+            if (forceRender || snapshotKey !== lastAdminSnapshotKey) {
+                lastAdminSnapshotKey = snapshotKey;
+                renderLiveRequestsTable();
+                renderUsersTable();
+                renderInviteUsers();
+                renderInviteHistory();
+                updateHistoryButtons();
+                document.querySelectorAll('#usersTableBody tr').forEach(tr => [...tr.cells].forEach((td, i) => td.dataset.label = ['الاسم', 'العمر', 'البريد', 'الهاتف', 'الحماية', 'التسجيل', 'الحالة', 'الإجراءات'][i]));
+            }
         }
 
         async function updateLiveRequestStatus(reqId, newStatus, mode = 'video') {
@@ -1976,7 +2036,7 @@
             } else {
                 if (newStatus === 'accepted' && streamStatus === 'live') await startAdminBroadcastWebRTC();
                 showToast('تم تحديث حالة طلب المداخلة.', 'success');
-                await loadAdminData();
+                await loadAdminData(false, true);
             }
         }
 
@@ -2004,7 +2064,7 @@
                     liveRequests = liveRequests.filter(row => !isHistoryEntry(row, origin));
                     renderLiveRequestsTable(); renderInviteHistory();
                     showToast('تم حذف ' + Number(data.deleted || 0) + ' من سجل ' + label + '.', 'success');
-                    try { await loadAdminData(true); } catch (_) {}
+                    try { await loadAdminData(true, true); } catch (_) {}
                 } catch (_) {
                     showToast('تعذر الاتصال بالخادم. تحقق من السجل قبل إعادة المحاولة.', 'error');
                 } finally {
@@ -2022,7 +2082,7 @@
                     const { ok, data } = await apiRequest('delete_request', 'POST', { id: reqId }, '', true);
                     if (ok) {
                         showToast('تم مسح الطلب بنجاح.', 'success');
-                        await loadAdminData();
+                        await loadAdminData(false, true);
                     } else {
                         showToast('خطأ في مسح الطلب: ' + (data.error || ''), 'error');
                     }
@@ -2040,7 +2100,7 @@
                 showToast('خطأ في تحديث البلوك: ' + (data.error || ''), 'error');
             } else {
                 showToast(blockState ? 'تم عمل بلوك للمستخدم ومنعه من البث والطلبات.' : 'تم إلغاء البلوك عن المستخدم.', blockState ? 'error' : 'success');
-                await loadAdminData();
+                await loadAdminData(false, true);
             }
         }
 
@@ -2052,7 +2112,7 @@
                     const { ok, data } = await apiRequest('delete_user', 'POST', { user_id: id }, '', true);
                     if (ok) {
                         showToast('تم حذف الحساب بنجاح.', 'success');
-                        await loadAdminData();
+                        await loadAdminData(false, true);
                     } else {
                         showToast('خطأ في الحذف: ' + (data.error || ''), 'error');
                     }
@@ -2072,7 +2132,7 @@
             if (r.status === 'accepted') return (actionButton(Number(r.mic_locked) ? 'السماح بالصوت' : 'كتم الميكروفون', `moderateCall('${escapeHtml(id)}','mic_locked',${!Number(r.mic_locked)})`) + (r.mode === 'video' ? actionButton(Number(r.camera_locked) ? 'السماح بالكاميرا' : 'إيقاف الكاميرا', `moderateCall('${escapeHtml(id)}','camera_locked',${!Number(r.camera_locked)})`) : '') + actionButton('إنهاء المداخلة', `updateLiveRequestStatus('${escapeHtml(id)}','ended')`, 'danger'));
             return '';
         }
-        async function moderateCall(id, field, locked) { const { ok, data } = await apiRequest('moderate_call', 'POST', { id, field, locked }, '', true); if (!ok) showToast(data.error || 'تعذر تنفيذ الإجراء', 'error'); await loadAdminData(); }
+        async function moderateCall(id, field, locked) { const { ok, data } = await apiRequest('moderate_call', 'POST', { id, field, locked }, '', true); if (!ok) showToast(data.error || 'تعذر تنفيذ الإجراء', 'error'); await loadAdminData(false, true); }
         function renderLiveRequestsTable() {
             const tbody = document.getElementById('liveRequestsTableBody'), rows = liveRequests.filter(r => r.origin !== 'invite');
             document.getElementById('emptyLiveRequests').classList.toggle('hidden', rows.length > 0);
@@ -2092,7 +2152,7 @@
         function updateInviteSelection() { document.getElementById('inviteSelectionCount').textContent = selectedInviteUsers.size + ' محدد'; document.getElementById('sendInvitesBtn').disabled = streamStatus !== 'live' || !selectedInviteUsers.size || inviteBusy; document.getElementById('inviteAvailability').textContent = streamStatus === 'live' ? 'تظهر الدعوة للمدعو عند فتح الموقع خلال البث.' : 'يجب فتح البث قبل إرسال الدعوات.'; }
         function toggleInviteUser(id, checked) { const key = String(id); if (checked) selectedInviteUsers.add(key); else selectedInviteUsers.delete(key); updateInviteSelection(); }
         function selectInviteUsers(all) { if (all) eligibleInviteUsers().forEach(u => selectedInviteUsers.add(String(u.id))); else selectedInviteUsers.clear(); renderInviteUsers(); }
-        async function sendInvitations() { if (inviteBusy || !selectedInviteUsers.size || streamStatus !== 'live') return; inviteBusy = true; updateInviteSelection(); try { const mode = document.querySelector('input[name=inviteMode]:checked').value; const { ok, data } = await apiRequest('invite_users', 'POST', { user_ids: [...selectedInviteUsers], mode }, '', true); if (!ok) { showToast(data.error || 'تعذر إرسال الدعوات', 'error'); return; } showToast(`تم إرسال ${data.sent.length} دعوة${data.skipped.length ? '، وتجاوز ' + data.skipped.length + ' حساب' : ''}`, 'success'); data.sent.forEach(id => selectedInviteUsers.delete(String(id))); await loadAdminData(); } finally { inviteBusy = false; updateInviteSelection(); } }
+        async function sendInvitations() { if (inviteBusy || !selectedInviteUsers.size || streamStatus !== 'live') return; inviteBusy = true; updateInviteSelection(); try { const mode = document.querySelector('input[name=inviteMode]:checked').value; const { ok, data } = await apiRequest('invite_users', 'POST', { user_ids: [...selectedInviteUsers], mode }, '', true); if (!ok) { showToast(data.error || 'تعذر إرسال الدعوات', 'error'); return; } showToast(`تم إرسال ${data.sent.length} دعوة${data.skipped.length ? '، وتجاوز ' + data.skipped.length + ' حساب' : ''}`, 'success'); data.sent.forEach(id => selectedInviteUsers.delete(String(id))); await loadAdminData(false, true); } finally { inviteBusy = false; updateInviteSelection(); } }
         function renderInviteHistory() { const rows = liveRequests.filter(r => r.origin === 'invite'); document.getElementById('inviteCount').textContent = rows.filter(r => r.status === 'calling').length; document.getElementById('inviteHistory').innerHTML = rows.map(r => `<article class="invite-history-row"><div><strong>${escapeHtml(r.full_name)}</strong><small>${modeLabel(r.mode)} · ${requestLabel(r.status)}</small></div><div class="table-actions">${requestActions(r)}</div></article>`).join('') || '<p class="invite-empty">لا توجد دعوات مرسلة بعد.</p>'; }
 
         function setFilter(filter) {
