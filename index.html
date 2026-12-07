@@ -482,13 +482,13 @@
     <div id="toastContainer" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2 max-w-sm"></div>
 
     <script>
-        const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co';
-        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+        const SUPABASE_URL = 'https://jamczqlhwjhqjpmptvtx.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_2irxlEK8h8A4St5X7JB2jg_H7K7jqQ3';
         const MAX_TOPIC_WORDS = 20;
         const ROOM_NAME = 'hadchiliwaqe-live-stream-room-v3';
         const SITE_URL = 'https://dkiouak01.github.io/radio-live/';
 
-        const supabaseClient = (window.supabase && SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('YOUR-PROJECT-REF') && !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY'))
+        const supabaseClient = (window.supabase && SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY.length > 10)
             ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
             : null;
 
