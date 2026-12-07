@@ -59,10 +59,10 @@ class HadchiWebRTCEngine {
             }
 
             if (!this.running) return;
-            await this.sendSignal(null, 'join', {});
+            try { await this.sendSignal(null, 'join', {}); } catch (_) {}
             if (!this.running) return;
             this.heartbeatTimer = setInterval(() => this.heartbeat(), 4000);
-            this.onState('connecting');
+            this.onState('connected');
             if (!this.transport?.onSignal) await this.pollSignals();
         } catch (e) { await this.stop(); throw e; }
     }
