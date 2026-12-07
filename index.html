@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>هادشي لي وقع معايا - البث المباشر والتسجيل</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="webrtc-engine.js?v=4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="webrtc-engine.js?v=5"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -204,7 +205,7 @@
                             <div>
                                 <label for="password" class="block text-xs font-bold text-slate-700 mb-1">كلمة السر <span class="text-red-500">*</span></label>
                                 <div class="relative">
-                                    <input type="password" id="password" required placeholder="••••••••" dir="ltr" autocomplete="new-password"
+                                    <input type="password" id="password" required minlength="6" placeholder="••••••••" dir="ltr" autocomplete="new-password"
                                         class="w-full pr-3.5 pl-10 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:bg-white text-slate-900 text-sm outline-none">
                                     <button type="button" onclick="togglePasswordVisibility('password', 'userFormEye')" class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 hover:text-slate-600">
                                         <i class="fa-regular fa-eye" id="userFormEye"></i>
@@ -481,10 +482,45 @@
     <div id="toastContainer" class="fixed bottom-5 left-5 z-50 flex flex-col gap-2 max-w-sm"></div>
 
     <script>
-        const API_URL = 'stream_api.php';
-        const SIGNALING_URL = 'signaling.php';
+        const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co';
+        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
         const MAX_TOPIC_WORDS = 20;
         const ROOM_NAME = 'hadchiliwaqe-live-stream-room-v3';
+        const SITE_URL = 'https://dkiouak01.github.io/radio-live/';
+
+        const supabaseClient = (window.supabase && SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('YOUR-PROJECT-REF') && !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY'))
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
+        let signalingChannel = null;
+        const signalingHandlers = new Set();
+
+        function ensureSignalingChannel() {
+            if (!supabaseClient) return null;
+            if (signalingChannel) return signalingChannel;
+            signalingChannel = supabaseClient.channel('webrtc-signaling-' + ROOM_NAME);
+            signalingChannel.on('broadcast', { event: 'signal' }, ({ payload }) => {
+                for (const fn of signalingHandlers) {
+                    try { fn(payload); } catch (_) {}
+                }
+            });
+            signalingChannel.subscribe();
+            return signalingChannel;
+        }
+
+        window.HadchiSupabaseTransport = {
+            client: supabaseClient,
+            sendSignal(payload) {
+                const ch = ensureSignalingChannel();
+                if (!ch) return Promise.resolve();
+                return ch.send({ type: 'broadcast', event: 'signal', payload });
+            },
+            onSignal(handler) {
+                ensureSignalingChannel();
+                signalingHandlers.add(handler);
+                return () => signalingHandlers.delete(handler);
+            }
+        };
 
         let users = [];
         let liveRequests = [];
@@ -551,32 +587,341 @@
 
         async function loadRtcConfig() {
             if (!rtcConfigPromise) {
-                rtcConfigPromise = fetch(`${API_URL}?action=get_ice_config`, { cache: 'no-store' })
-                    .then(response => response.ok ? response.json() : Promise.reject(new Error('ICE configuration unavailable')))
-                    .then(data => ({ iceServers: Array.isArray(data.iceServers) ? data.iceServers : [{ urls: 'stun:stun.l.google.com:19302' }] }))
-                    .catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
+                rtcConfigPromise = Promise.resolve({
+                    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+                });
             }
             return rtcConfigPromise;
         }
 
-        async function apiRequest(action, method = 'GET', payload = null, extraQuery = '', requireAdmin = false) {
-            const headers = { 'Content-Type': 'application/json' };
-            if (requireAdmin) {
-                if (adminToken) headers['Authorization'] = 'Bearer ' + adminToken;
-            } else if (userToken) {
-                headers['Authorization'] = 'Bearer ' + userToken;
+        async function resolveProfileByAuthUser(authUser) {
+            if (!supabaseClient || !authUser) return null;
+            const { data: byAuth } = await supabaseClient
+                .from('users')
+                .select('*')
+                .eq('auth_user_id', authUser.id)
+                .maybeSingle();
+            if (byAuth) return byAuth;
+            if (authUser.email) {
+                const { data: byEmail } = await supabaseClient
+                    .from('users')
+                    .select('*')
+                    .eq('email', authUser.email.toLowerCase())
+                    .maybeSingle();
+                return byEmail || null;
             }
-            const url = method === 'GET'
-                ? `${API_URL}?action=${encodeURIComponent(action)}${extraQuery}`
-                : API_URL;
+            return null;
+        }
 
-            const opts = { method, headers, cache: 'no-store' };
-            if (method !== 'GET') {
-                opts.body = JSON.stringify({ action, ...(payload || {}) });
+        async function apiRequest(action, method = 'GET', payload = null, _extraQuery = '', requireAdmin = false) {
+            if (!supabaseClient) {
+                return { ok: false, status: 503, data: { error: 'إعدادات Supabase غير مكتملة (SUPABASE_URL / SUPABASE_ANON_KEY).' } };
             }
-            const res = await fetch(url, opts);
-            const data = await res.json().catch(() => ({}));
-            return { ok: res.ok, status: res.status, data };
+
+            try {
+                if (action === 'get_status') {
+                    const { data: statusRow } = await supabaseClient
+                        .from('stream_status')
+                        .select('status, is_live')
+                        .limit(1)
+                        .maybeSingle();
+                    const { count } = await supabaseClient
+                        .from('live_requests')
+                        .select('id', { count: 'exact', head: true })
+                        .eq('status', 'waiting');
+                    const resolved = statusRow?.status || statusRow?.is_live || 'offline';
+                    return { ok: true, status: 200, data: { is_live: resolved, waiting_count: count || 0 } };
+                }
+
+                if (action === 'register') {
+                    const email = String(payload?.email || '').trim().toLowerCase();
+                    const password = String(payload?.password || '');
+                    const { data: authData, error: authErr } = await supabaseClient.auth.signUp({
+                        email,
+                        password,
+                        options: {
+                            emailRedirectTo: SITE_URL,
+                            data: {
+                                first_name: payload.first_name,
+                                last_name: payload.last_name,
+                                age: payload.age,
+                                phone: payload.phone
+                            }
+                        }
+                    });
+                    if (authErr) return { ok: false, status: 400, data: { error: authErr.message } };
+
+                    if (authData?.user) {
+                        await supabaseClient.from('users').upsert({
+                            auth_user_id: authData.user.id,
+                            first_name: payload.first_name,
+                            last_name: payload.last_name,
+                            email,
+                            age: payload.age,
+                            phone: payload.phone,
+                            is_blocked: 0,
+                            is_online: 0,
+                            role: 'listener'
+                        }, { onConflict: 'email' });
+                    }
+
+                    return {
+                        ok: true,
+                        status: 200,
+                        data: { message: 'تم التسجيل بنجاح. تحقق من بريدك الإلكتروني لتفعيل الحساب.' }
+                    };
+                }
+
+                if (action === 'resend_verification') {
+                    const email = String(payload?.email || '').trim().toLowerCase();
+                    const { error } = await supabaseClient.auth.resend({
+                        type: 'signup',
+                        email,
+                        options: { emailRedirectTo: SITE_URL }
+                    });
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
+                    return { ok: true, status: 200, data: { message: 'تم إرسال رابط التفعيل إلى بريدك الإلكتروني.' } };
+                }
+
+                if (action === 'login') {
+                    const email = String(payload?.email || '').trim().toLowerCase();
+                    const password = String(payload?.password || '');
+                    const { data: signData, error: signErr } = await supabaseClient.auth.signInWithPassword({ email, password });
+                    if (signErr || !signData?.user || !signData?.session) {
+                        return { ok: false, status: 401, data: { error: signErr?.message || 'البريد الإلكتروني أو كلمة السر غير صحيحة.' } };
+                    }
+
+                    let profile = await resolveProfileByAuthUser(signData.user);
+                    if (!profile) {
+                        const meta = signData.user.user_metadata || {};
+                        const { data: inserted } = await supabaseClient
+                            .from('users')
+                            .insert({
+                                auth_user_id: signData.user.id,
+                                first_name: meta.first_name || 'مستخدم',
+                                last_name: meta.last_name || '',
+                                email: email,
+                                age: meta.age || 18,
+                                phone: meta.phone || '-',
+                                is_blocked: 0,
+                                is_online: 1,
+                                role: 'listener'
+                            })
+                            .select('*')
+                            .maybeSingle();
+                        profile = inserted || {
+                            id: signData.user.id,
+                            first_name: meta.first_name || 'مستخدم',
+                            last_name: meta.last_name || '',
+                            email,
+                            age: meta.age || 18,
+                            phone: meta.phone || '-',
+                            is_blocked: 0,
+                            is_online: 1,
+                            role: 'listener'
+                        };
+                    } else if (profile.id) {
+                        await supabaseClient.from('users').update({ is_online: 1, auth_user_id: signData.user.id }).eq('id', profile.id);
+                    }
+
+                    if (Number(profile.is_blocked) === 1) {
+                        await supabaseClient.auth.signOut();
+                        return { ok: false, status: 403, data: { error: 'هذا الحساب محظور (بلوك).' } };
+                    }
+
+                    const isAdminRole = profile.role === 'admin' || signData.user.app_metadata?.role === 'admin';
+                    return {
+                        ok: true,
+                        status: 200,
+                        data: {
+                            token: signData.session.access_token,
+                            role: isAdminRole ? 'admin' : 'listener',
+                            user: profile
+                        }
+                    };
+                }
+
+                if (action === 'listener_session') {
+                    const { data: sessionData } = await supabaseClient.auth.getSession();
+                    const authUser = sessionData?.session?.user;
+                    if (!authUser) {
+                        return { ok: false, status: 401, data: { error: 'الجلسة منتهية.' } };
+                    }
+                    const profile = await resolveProfileByAuthUser(authUser) || currentListener;
+                    if (!profile) {
+                        return { ok: false, status: 404, data: { error: 'الحساب غير موجود.' } };
+                    }
+                    let latestRequest = null;
+                    if (profile.id) {
+                        const { data: reqRows } = await supabaseClient
+                            .from('live_requests')
+                            .select('*')
+                            .eq('user_id', profile.id)
+                            .order('id', { ascending: false })
+                            .limit(1);
+                        latestRequest = reqRows?.[0] || null;
+                    }
+                    const invitation = latestRequest && latestRequest.origin === 'invite' && latestRequest.status === 'calling' ? latestRequest : null;
+                    return { ok: true, status: 200, data: { user: profile, latest_request: latestRequest, invitation } };
+                }
+
+                if (action === 'logout_listener') {
+                    if (payload?.user_id) {
+                        await supabaseClient.from('users').update({ is_online: 0 }).eq('id', payload.user_id);
+                    }
+                    await supabaseClient.auth.signOut();
+                    return { ok: true, status: 200, data: {} };
+                }
+
+                if (action === 'submit_request') {
+                    const { data: inserted, error } = await supabaseClient
+                        .from('live_requests')
+                        .insert({
+                            user_id: payload.user_id,
+                            full_name: `${currentListener?.first_name || ''} ${currentListener?.last_name || ''}`.trim() || 'مستمع',
+                            email: currentListener?.email || '',
+                            age: currentListener?.age || 18,
+                            phone: currentListener?.phone || '-',
+                            topic: payload.topic,
+                            status: 'waiting',
+                            origin: 'request',
+                            mode: 'audio'
+                        })
+                        .select('*')
+                        .single();
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
+                    return { ok: true, status: 200, data: { request: inserted } };
+                }
+
+                if (action === 'leave_call') {
+                    if (payload?.user_id) {
+                        await supabaseClient
+                            .from('live_requests')
+                            .update({ status: 'ended' })
+                            .eq('user_id', payload.user_id)
+                            .in('status', ['calling', 'accepted']);
+                    }
+                    return { ok: true, status: 200, data: {} };
+                }
+
+                if (action === 'respond_invite') {
+                    const nextStatus = payload.accept ? 'accepted' : 'rejected';
+                    const { data: updated, error } = await supabaseClient
+                        .from('live_requests')
+                        .update({ status: nextStatus })
+                        .eq('id', payload.id)
+                        .select('*')
+                        .maybeSingle();
+                    if (error) return { ok: false, status: 400, data: { error: error.message } };
+                    return { ok: true, status: 200, data: { mode: updated?.mode || 'audio', request: updated } };
+                }
+
+                if (action === 'admin_data' || requireAdmin) {
+                    if (action === 'admin_data') {
+                        const { data: uRows } = await supabaseClient.from('users').select('*').order('id', { ascending: false });
+                        const { data: rRows } = await supabaseClient.from('live_requests').select('*').order('id', { ascending: false });
+                        const { data: sRow } = await supabaseClient.from('stream_status').select('status, is_live').limit(1).maybeSingle();
+                        return {
+                            ok: true,
+                            status: 200,
+                            data: {
+                                users: uRows || [],
+                                requests: rRows || [],
+                                is_live: sRow?.status || sRow?.is_live || 'offline'
+                            }
+                        };
+                    }
+
+                    if (action === 'set_stream_status') {
+                        const { data: existing } = await supabaseClient.from('stream_status').select('id').limit(1).maybeSingle();
+                        if (existing?.id) {
+                            await supabaseClient.from('stream_status').update({ status: payload.status, is_live: payload.status }).eq('id', existing.id);
+                        } else {
+                            await supabaseClient.from('stream_status').insert({ status: payload.status, is_live: payload.status });
+                        }
+                        return { ok: true, status: 200, data: { status: payload.status } };
+                    }
+
+                    if (action === 'update_request_status') {
+                        const patch = { status: payload.status };
+                        if (payload.mode) patch.mode = payload.mode;
+                        const { error } = await supabaseClient.from('live_requests').update(patch).eq('id', payload.id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'moderate_call') {
+                        const { error } = await supabaseClient.from('live_requests').update({ [payload.field]: payload.locked ? 1 : 0 }).eq('id', payload.id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'end_all_calls') {
+                        const { error } = await supabaseClient.from('live_requests').update({ status: 'ended' }).in('status', ['calling', 'accepted']);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'delete_request') {
+                        const { error } = await supabaseClient.from('live_requests').delete().eq('id', payload.id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'clear_history') {
+                        const { data: deletedRows, error } = await supabaseClient
+                            .from('live_requests')
+                            .delete()
+                            .eq('origin', payload.origin)
+                            .in('status', ['ended', 'rejected'])
+                            .select('id');
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: { deleted: deletedRows?.length || 0 } };
+                    }
+
+                    if (action === 'toggle_block') {
+                        const { error } = await supabaseClient.from('users').update({ is_blocked: payload.is_blocked ? 1 : 0 }).eq('id', payload.user_id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'delete_user') {
+                        const { error } = await supabaseClient.from('users').delete().eq('id', payload.user_id);
+                        if (error) return { ok: false, status: 400, data: { error: error.message } };
+                        return { ok: true, status: 200, data: {} };
+                    }
+
+                    if (action === 'invite_users') {
+                        const sent = [];
+                        const skipped = [];
+                        for (const uid of (payload.user_ids || [])) {
+                            const target = users.find(u => Number(u.id) === Number(uid));
+                            if (!target || Number(target.is_blocked) === 1) {
+                                skipped.push(uid);
+                                continue;
+                            }
+                            const { error } = await supabaseClient.from('live_requests').insert({
+                                user_id: target.id,
+                                full_name: `${target.first_name || ''} ${target.last_name || ''}`.trim() || 'مستمع',
+                                email: target.email || '',
+                                age: target.age || 18,
+                                phone: target.phone || '-',
+                                topic: 'دعوة من المذيع',
+                                status: 'calling',
+                                origin: 'invite',
+                                mode: payload.mode || 'listen'
+                            });
+                            if (error) skipped.push(uid);
+                            else sent.push(uid);
+                        }
+                        return { ok: true, status: 200, data: { sent, skipped } };
+                    }
+                }
+
+                return { ok: false, status: 400, data: { error: 'عملية غير معروفة.' } };
+            } catch (err) {
+                return { ok: false, status: 500, data: { error: err.message || 'تعذر الاتصال بـ Supabase.' } };
+            }
         }
 
         window.onload = async () => {
@@ -760,7 +1105,7 @@
                 roomPlaceholder(host, 'محرك البث غير متاح حالياً.');
                 return;
             }
-            const engine = new window.HadchiWebRTCEngine({ signalingUrl: SIGNALING_URL, roomName: ROOM_NAME, peerId: uniquePeer('listener'), role: 'listener', ...roomCallbacks(host) });
+            const engine = new window.HadchiWebRTCEngine({ transport: window.HadchiSupabaseTransport, roomName: ROOM_NAME, peerId: uniquePeer('listener'), role: 'listener', ...roomCallbacks(host) });
             listenerListenRtc = engine;
             try { engine.rtcConfig = await loadRtcConfig(); if (listenerListenRtc !== engine) return; await engine.start({ audio: false, video: false }); }
             catch (error) { if (listenerListenRtc === engine) { listenerListenRtc = null; roomPlaceholder(host, 'تعذر الاتصال. ستتم إعادة المحاولة.'); } }
@@ -880,7 +1225,7 @@
                 syncAdminOpenCallButton();
                 return false;
             }
-            const engine = new window.HadchiWebRTCEngine({ signalingUrl: SIGNALING_URL, roomName: ROOM_NAME, peerId: uniquePeer('broadcaster'), role: 'broadcaster', displayName: 'المذيع', ...roomCallbacks(host) });
+            const engine = new window.HadchiWebRTCEngine({ transport: window.HadchiSupabaseTransport, roomName: ROOM_NAME, peerId: uniquePeer('broadcaster'), role: 'broadcaster', displayName: 'المذيع', ...roomCallbacks(host) });
             adminRtc = engine;
             try { engine.rtcConfig = await loadRtcConfig(); if (adminRtc !== engine) return false; await engine.start({ audio: true, video: false }); if (adminRtc !== engine) return false; renderLocal(host, engine); refreshRoomButtons(); if (![...engine.peers.values()].some(e => e.pc.connectionState === 'connected')) { const label = wrapper.querySelector('.room-status'); label.textContent = 'جاهز للبث'; label.dataset.state = 'connected'; } return true; }
             catch (err) { if (adminRtc === engine) { adminRtc = null; document.getElementById('adminRoomRetry').hidden = false; roomPlaceholder(host, 'تعذر تشغيل الميكروفون. أعد المحاولة.'); } showToast('تعذر تشغيل الميكروفون: ' + err.message, 'error'); return false; }
@@ -924,7 +1269,7 @@
                 showToast('محرك الاتصال المباشر غير متاح حالياً.', 'error');
                 return;
             }
-            const engine = new window.HadchiWebRTCEngine({ signalingUrl: SIGNALING_URL, roomName: ROOM_NAME, peerId: uniquePeer('caller-' + currentListener.id), role: 'caller', videoAllowed: callMode === 'video', displayName: currentListener.first_name + ' ' + currentListener.last_name, ...roomCallbacks(host) });
+            const engine = new window.HadchiWebRTCEngine({ transport: window.HadchiSupabaseTransport, roomName: ROOM_NAME, peerId: uniquePeer('caller-' + currentListener.id), role: 'caller', videoAllowed: callMode === 'video', displayName: currentListener.first_name + ' ' + currentListener.last_name, ...roomCallbacks(host) });
             listenerCallRtc = engine;
             try { await stopListenerListenOnlyWebRTC(); engine.rtcConfig = await loadRtcConfig(); if (listenerCallRtc !== engine) return; await engine.start({ audio: true, video: false }); if (listenerCallRtc !== engine) return; engine.setMicrophoneMuted(micLocked); isListenerMicMuted = micLocked; renderLocal(host, engine); refreshRoomButtons(); wrapper.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
             catch (err) { if (listenerCallRtc === engine) { listenerCallRtc = null; wrapper.classList.add('hidden'); } if (currentListener) await apiRequest('leave_call', 'POST', { user_id: currentListener.id }); activeCallId = null; showToast('تعذر فتح الميكروفون: ' + err.message, 'error'); }
@@ -1684,7 +2029,7 @@
                         <td class="px-4 py-3.5 font-bold">${escapeHtml(user.age || '-')}</td>
                         <td class="px-4 py-3.5 font-mono text-xs" dir="ltr">${escapeHtml(user.email)}</td>
                         <td class="px-4 py-3.5 font-mono text-xs" dir="ltr">${escapeHtml(user.phone)}</td>
-                        <td class="px-4 py-3.5 text-xs font-bold text-emerald-700">كلمة السر مشفرة</td>
+                        <td class="px-4 py-3.5 text-xs font-bold text-emerald-700">حماية Supabase Auth</td>
                         <td class="px-4 py-3.5 text-xs font-semibold text-slate-600 whitespace-nowrap">${formatRegistrationDate(user.created_at)}</td>
                         <td class="px-4 py-3.5">${statusBadge}</td>
                         <td class="px-4 py-3.5 text-center">
