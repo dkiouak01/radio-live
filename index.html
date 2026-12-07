@@ -596,20 +596,25 @@
 
         async function resolveProfileByAuthUser(authUser) {
             if (!supabaseClient || !authUser) return null;
-            const { data: byAuth } = await supabaseClient
+
+            const { data: byAuth, error: authErr } = await supabaseClient
                 .from('users')
                 .select('*')
                 .eq('auth_user_id', authUser.id)
                 .maybeSingle();
-            if (byAuth) return byAuth;
+
+            if (!authErr && byAuth) return byAuth;
+
             if (authUser.email) {
+                const cleanEmail = String(authUser.email).trim().toLowerCase();
                 const { data: byEmail } = await supabaseClient
                     .from('users')
                     .select('*')
-                    .eq('email', authUser.email.toLowerCase())
+                    .ilike('email', cleanEmail)
                     .maybeSingle();
-                return byEmail || null;
+                if (byEmail) return byEmail;
             }
+
             return null;
         }
 
@@ -729,7 +734,10 @@
                         return { ok: false, status: 403, data: { error: 'هذا الحساب محظور (بلوك).' } };
                     }
 
-                    const isAdminRole = profile.role === 'admin' || signData.user.app_metadata?.role === 'admin';
+                    const profileRole = String(profile?.role || '').trim().toLowerCase();
+                    const metaRole = String(signData.user.app_metadata?.role || '').trim().toLowerCase();
+                    const isAdminRole = profileRole === 'admin' || metaRole === 'admin';
+
                     return {
                         ok: true,
                         status: 200,
@@ -1119,6 +1127,7 @@
         }
 
         function joinListenOnlyMode() {
+            if (isAdminAuthenticated) return;
             if (streamStatus !== 'live') {
                 showToast('البث غير مفتوح حالياً للاستماع.', 'info');
                 return;
@@ -1258,7 +1267,7 @@
         }
 
         async function openListenerCallWebRTC() {
-            if (listenerCallRtc || callStarting || streamStatus !== 'live' || !currentListener) return;
+            if (listenerCallRtc || callStarting || streamStatus !== 'live' || !currentListener || isAdminAuthenticated) return;
             callStarting = true; closeStreamInviteModal();
             const wrapper = document.getElementById('listenerCallWrapper'), host = document.getElementById('listenerMediaHost');
             wrapper.classList.remove('hidden'); roomPlaceholder(host, 'جاري تحميل محرك الاتصال وتشغيل الميكروفون…');
@@ -1280,7 +1289,7 @@
             const engine = listenerCallRtc; listenerCallRtc = null;
             document.getElementById('listenerCallWrapper').classList.add('hidden'); document.getElementById('listenerMediaHost').replaceChildren();
             activeCallId = null; micLocked = false; cameraLocked = false; isListenerMicMuted = false; isListenerCameraOn = false; refreshRoomButtons();
-            if (engine) { await engine.stop(); if (streamStatus === 'live' && currentListener && Number(currentListener.is_blocked) !== 1) { hasAcceptedListenOnly = true; isListenerAudioUnlocked = true; isListenerAudioMuted = false; } if (showNotice) showToast('انتهت المداخلة.', 'info'); }
+            if (engine) { await engine.stop(); if (streamStatus === 'live' && currentListener && !isAdminAuthenticated && Number(currentListener.is_blocked) !== 1) { hasAcceptedListenOnly = true; isListenerAudioUnlocked = true; isListenerAudioMuted = false; } if (showNotice) showToast('انتهت المداخلة.', 'info'); }
             syncListenerBroadcastAudio();
         }
 
@@ -1292,7 +1301,7 @@
 
         async function checkListenerCallStatus(data) {
             const modal = document.getElementById('incomingCallModal');
-            if (!currentListener || streamStatus !== 'live' || Number(currentListener.is_blocked) === 1) { pendingInvite = null; modal.classList.add('hidden'); if (listenerCallRtc) await closeListenerCallWebRTC(false); return; }
+            if (!currentListener || isAdminAuthenticated || streamStatus !== 'live' || Number(currentListener.is_blocked) === 1) { pendingInvite = null; modal.classList.add('hidden'); if (listenerCallRtc) await closeListenerCallWebRTC(false); return; }
             const req = data.latest_request;
             if (listenerCallRtc && !inviteBusy && !callStarting && (!req || req.status !== 'accepted' || Number(req.id) !== activeCallId)) await closeListenerCallWebRTC(false);
             if (listenerCallRtc && req?.status === 'accepted') {
@@ -1460,7 +1469,7 @@
                 }
             }
 
-            if (isBlocked) blockedBox.classList.remove('hidden');
+            if (isBlocked && !isAdminAuthenticated) blockedBox.classList.remove('hidden');
             else if (streamStatus === 'live') onlineBox.classList.remove('hidden');
             else if (streamStatus === 'paused') pausedBox.classList.remove('hidden');
             else offlineBox.classList.remove('hidden');
@@ -1578,6 +1587,11 @@
         async function logoutAccount() { if (isAdminAuthenticated) await lockAdminSession(); else await logoutListener(); }
 
         async function refreshListenerSession() {
+            if (isAdminAuthenticated) {
+                syncAccountUI();
+                updateStreamUI();
+                return;
+            }
             if (!currentListener) {
                 await closeListenerCallWebRTC(false);
                 syncAccountUI();
