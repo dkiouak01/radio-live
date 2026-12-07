@@ -2,6 +2,7 @@
 class HadchiWebRTCEngine {
     constructor(options = {}) {
         Object.assign(this, {
+            transport: null,
             signalingUrl: 'signaling.php',
             roomName: 'hadchiliwaqe-live-stream-room',
             peerId: 'peer-' + Math.random().toString(36).slice(2),
@@ -24,6 +25,8 @@ class HadchiWebRTCEngine {
         this.pollTimer = null;
         this.heartbeatTimer = null;
         this.microphoneMuted = false;
+        this._unsubscribe = null;
+        this._msgCounter = 0;
     }
 
     get speaker() { return this.role !== 'listener'; }
@@ -40,16 +43,27 @@ class HadchiWebRTCEngine {
                 if (!this.running) { stream.getTracks().forEach(t => t.stop()); return; }
                 this.localStream = stream;
             }
-            const res = await fetch(`${this.signalingUrl}?room=${encodeURIComponent(this.roomName)}&latest=1`, { cache: 'no-store' });
-            if (!res.ok) throw Error('تعذر الوصول إلى خادم الاتصال');
-            this.lastMessageId = Number((await res.json()).latest_id) || 0;
+
+            if (this.transport?.onSignal && this.transport?.sendSignal) {
+                this._unsubscribe = this.transport.onSignal(async (msg) => {
+                    if (!this.running || !msg) return;
+                    if (msg.room && msg.room !== this.roomName) return;
+                    if (msg.target_id && msg.target_id !== this.peerId) return;
+                    try { await this.handleSignalMessage(msg); } catch (e) { console.warn('Room signal', msg.type, e); }
+                });
+            } else {
+                const res = await fetch(`${this.signalingUrl}?room=${encodeURIComponent(this.roomName)}&latest=1`, { cache: 'no-store' });
+                if (!res.ok) throw Error('تعذر الوصول إلى خادم الاتصال');
+                this.lastMessageId = Number((await res.json()).latest_id) || 0;
+                this.pollTimer = setInterval(() => this.pollSignals(), 350);
+            }
+
             if (!this.running) return;
             await this.sendSignal(null, 'join', {});
             if (!this.running) return;
-            this.pollTimer = setInterval(() => this.pollSignals(), 350);
             this.heartbeatTimer = setInterval(() => this.heartbeat(), 4000);
             this.onState('connecting');
-            await this.pollSignals();
+            if (!this.transport?.onSignal) await this.pollSignals();
         } catch (e) { await this.stop(); throw e; }
     }
 
@@ -58,6 +72,10 @@ class HadchiWebRTCEngine {
         this.running = false;
         clearInterval(this.pollTimer);
         clearInterval(this.heartbeatTimer);
+        if (this._unsubscribe) {
+            try { this._unsubscribe(); } catch (_) {}
+            this._unsubscribe = null;
+        }
         for (const id of [...this.peers.keys()]) this.closePeer(id);
         this.members.clear();
         this.localStream?.getTracks().forEach(t => t.stop());
@@ -66,16 +84,22 @@ class HadchiWebRTCEngine {
     }
 
     async sendSignal(target, type, payload) {
+        const message = {
+            id: ++this._msgCounter,
+            room: this.roomName,
+            sender_id: this.peerId,
+            target_id: target,
+            type,
+            payload: { ...payload, meta: this.metadata() }
+        };
+        if (this.transport?.sendSignal) {
+            await this.transport.sendSignal(message);
+            return { ok: true };
+        }
         const response = await fetch(this.signalingUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                room: this.roomName,
-                sender_id: this.peerId,
-                target_id: target,
-                type,
-                payload: { ...payload, meta: this.metadata() }
-            })
+            body: JSON.stringify(message)
         });
         if (!response.ok) throw Error(`Signaling HTTP ${response.status}`);
         return response.json();
@@ -90,7 +114,7 @@ class HadchiWebRTCEngine {
     }
 
     async pollSignals() {
-        if (!this.running || this.polling) return;
+        if (!this.running || this.polling || this.transport?.onSignal) return;
         this.polling = true;
         try {
             const url = `${this.signalingUrl}?room=${encodeURIComponent(this.roomName)}&peer_id=${encodeURIComponent(this.peerId)}&after_id=${this.lastMessageId}`;
@@ -251,7 +275,18 @@ class HadchiWebRTCEngine {
         if (!this.localStream) this.localStream = new MediaStream();
         for (const old of this.localStream.getVideoTracks()) { this.localStream.removeTrack(old); if (old !== track) old.stop(); }
         this.localStream.addTrack(track);
-        await Promise.allSettled([...this.peers.values()].filter(e => e.role !== 'listener' && e.slots.video).map(e => e.slots.video.sender.replaceTrack(track)));
+        for (const e of this.peers.values()) {
+            if (e.role === 'listener') continue;
+            if (!e.slots.video) {
+                e.slots.video = e.pc.addTransceiver(track, { direction: 'sendrecv' });
+                if (e.offerer) {
+                    await e.pc.setLocalDescription(await e.pc.createOffer());
+                    await this.sendSignal(null, 'offer', { description: e.pc.localDescription.toJSON(), session: e.session });
+                }
+            } else {
+                await e.slots.video.sender.replaceTrack(track);
+            }
+        }
         track.addEventListener('ended', () => this.publishMediaState());
         await this.publishMediaState();
     }
