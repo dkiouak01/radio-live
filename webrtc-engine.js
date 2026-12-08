@@ -1,4 +1,4 @@
-/* Room mesh: speakers exchange audio/video; audience receives audio only. */
+/* Room mesh: speakers exchange audio/video; audience receives audio & video streams. */
 class HadchiWebRTCEngine {
     constructor(options = {}) {
         Object.assign(this, {
@@ -16,6 +16,7 @@ class HadchiWebRTCEngine {
             onState: () => {},
             rtcConfig: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
         }, options);
+
         this.peers = new Map();
         this.members = new Map();
         this.localStream = null;
@@ -27,34 +28,55 @@ class HadchiWebRTCEngine {
         this.microphoneMuted = false;
         this._unsubscribe = null;
         this._msgCounter = 0;
+        this._signalQueue = Promise.resolve();
     }
 
-    get speaker() { return this.role !== 'listener'; }
-    get cameraOn() { return !!this.localStream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled); }
-    metadata() { return { role: this.role, videoAllowed: this.speaker && this.videoAllowed, name: this.displayName, camera: this.cameraOn, micMuted: this.microphoneMuted }; }
+    get speaker() {
+        return this.role !== 'listener';
+    }
+
+    get cameraOn() {
+        return !!this.localStream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled);
+    }
+
+    metadata() {
+        return {
+            role: this.role,
+            videoAllowed: this.speaker && this.videoAllowed,
+            name: this.displayName,
+            camera: this.cameraOn,
+            micMuted: this.microphoneMuted
+        };
+    }
 
     async start(constraints = { audio: true, video: false }) {
         if (this.running) return;
         this.running = true;
+
         try {
             if (this.speaker && (constraints.audio || constraints.video)) {
-                if (!navigator.mediaDevices?.getUserMedia) throw Error('يلزم HTTPS أو localhost لتشغيل الميكروفون.');
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    throw new Error('يلزم HTTPS أو localhost لتشغيل الميكروفون.');
+                }
                 const stream = await navigator.mediaDevices.getUserMedia(constraints);
-                if (!this.running) { stream.getTracks().forEach(t => t.stop()); return; }
+                if (!this.running) {
+                    stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+                    return;
+                }
                 this.localStream = stream;
             }
 
             if (this.transport?.onSignal && this.transport?.sendSignal) {
-                this._unsubscribe = this.transport.onSignal(async (msg) => {
+                this._unsubscribe = this.transport.onSignal((msg) => {
                     if (!this.running || !msg) return;
                     if (msg.sender_id && msg.sender_id === this.peerId) return;
                     if (msg.room && msg.room !== this.roomName) return;
                     if (msg.target_id && msg.target_id !== this.peerId) return;
-                    try { await this.handleSignalMessage(msg); } catch (e) { console.warn('Room signal', msg.type, e); }
+                    this._enqueueSignal(() => this.handleSignalMessage(msg));
                 });
             } else {
                 const res = await fetch(`${this.signalingUrl}?room=${encodeURIComponent(this.roomName)}&latest=1`, { cache: 'no-store' });
-                if (!res.ok) throw Error('تعذر الوصول إلى خادم الاتصال');
+                if (!res.ok) throw new Error('تعذر الوصول إلى خادم الاتصال');
                 this.lastMessageId = Number((await res.json()).latest_id) || 0;
                 this.pollTimer = setInterval(() => this.pollSignals(), 350);
             }
@@ -62,10 +84,23 @@ class HadchiWebRTCEngine {
             if (!this.running) return;
             try { await this.sendSignal(null, 'join', {}); } catch (_) {}
             if (!this.running) return;
+
             this.heartbeatTimer = setInterval(() => this.heartbeat(), 5000);
             this.onState('connected');
             if (!this.transport?.onSignal) await this.pollSignals();
-        } catch (e) { await this.stop(); throw e; }
+        } catch (e) {
+            await this.stop();
+            throw e;
+        }
+    }
+
+    _enqueueSignal(fn) {
+        this._signalQueue = this._signalQueue
+            .then(fn)
+            .catch(err => {
+                if (this.running) console.warn('Room signal error:', err);
+            });
+        return this._signalQueue;
     }
 
     async stop() {
@@ -73,15 +108,29 @@ class HadchiWebRTCEngine {
         this.running = false;
         clearInterval(this.pollTimer);
         clearInterval(this.heartbeatTimer);
+        this.pollTimer = null;
+        this.heartbeatTimer = null;
+
         if (this._unsubscribe) {
             try { this._unsubscribe(); } catch (_) {}
             this._unsubscribe = null;
         }
-        for (const id of [...this.peers.keys()]) this.closePeer(id);
+
+        for (const id of [...this.peers.keys()]) {
+            this.closePeer(id);
+        }
         this.members.clear();
-        this.localStream?.getTracks().forEach(t => t.stop());
-        this.localStream = null;
-        if (wasRunning) { try { await this.sendSignal(null, 'bye', {}); } catch (_) {} }
+
+        if (this.localStream) {
+            this.localStream.getTracks().forEach(t => {
+                try { t.stop(); } catch (_) {}
+            });
+            this.localStream = null;
+        }
+
+        if (wasRunning) {
+            try { await this.sendSignal(null, 'bye', {}); } catch (_) {}
+        }
     }
 
     async sendSignal(target, type, payload) {
@@ -93,23 +142,25 @@ class HadchiWebRTCEngine {
             type,
             payload: { ...payload, meta: this.metadata() }
         };
+
         if (this.transport?.sendSignal) {
             await this.transport.sendSignal(message);
             return { ok: true };
         }
+
         const response = await fetch(this.signalingUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(message)
         });
-        if (!response.ok) throw Error(`Signaling HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`Signaling HTTP ${response.status}`);
         return response.json();
     }
 
     async heartbeat() {
         if (!this.running) return;
-        for (const [id, member] of this.members) {
-            if (Date.now() - member.seen > 25000) {
+        for (const [id, member] of this.members.entries()) {
+            if (Date.now() - member.seen > 30000) {
                 this.members.delete(id);
                 this.closePeer(id);
             }
@@ -123,36 +174,67 @@ class HadchiWebRTCEngine {
         try {
             const url = `${this.signalingUrl}?room=${encodeURIComponent(this.roomName)}&peer_id=${encodeURIComponent(this.peerId)}&after_id=${this.lastMessageId}`;
             const res = await fetch(url, { cache: 'no-store' });
-            if (!res.ok) throw Error(`Signaling HTTP ${res.status}`);
+            if (!res.ok) throw new Error(`Signaling HTTP ${res.status}`);
             const data = await res.json();
             if (!this.running) return;
             for (const msg of data.messages || []) {
                 if (!this.running) break;
-                try { await this.handleSignalMessage(msg); } catch (e) { console.warn('Room signal', msg.type, e); }
+                await this._enqueueSignal(() => this.handleSignalMessage(msg));
             }
             this.lastMessageId = Math.max(this.lastMessageId, Number(data.last_id) || 0);
-        } catch (_) { if (this.running) this.onState('reconnecting'); }
-        finally { this.polling = false; }
+        } catch (_) {
+            if (this.running) this.onState('reconnecting');
+        } finally {
+            this.polling = false;
+        }
     }
 
-    compatible(role) { return ['broadcaster', 'caller', 'listener'].includes(role) && (this.speaker || role !== 'listener'); }
+    compatible(role) {
+        return ['broadcaster', 'caller', 'listener'].includes(role);
+    }
+
     offersTo(id, role) {
         const priority = { broadcaster: 0, caller: 1, listener: 2 };
-        return priority[this.role] < priority[role] || (this.role === role && this.peerId < id);
+        return priority[this.role] < priority[role] || (this.role === role && String(this.peerId) < String(id));
     }
+
     remember(id, meta) {
         if (!meta || !this.compatible(meta.role)) return null;
         const previous = this.members.get(id);
         const member = { ...meta, seen: Date.now() };
         this.members.set(id, member);
-        if (!previous || previous.camera !== member.camera || previous.micMuted !== member.micMuted) {
+
+        if (
+            !previous ||
+            previous.camera !== member.camera ||
+            previous.micMuted !== member.micMuted ||
+            previous.name !== member.name ||
+            previous.role !== member.role
+        ) {
             this.onMediaState(id, member);
         }
         return member;
     }
 
+    _desiredAudioDirection(remoteRole) {
+        if (this.speaker && remoteRole !== 'listener') return 'sendrecv';
+        if (this.speaker && remoteRole === 'listener') return 'sendonly';
+        if (!this.speaker && remoteRole !== 'listener') return 'recvonly';
+        return 'inactive';
+    }
+
+    _desiredVideoDirection(remoteRole, remoteMeta = {}) {
+        const canSendVideo = this.speaker && this.videoAllowed && remoteRole !== 'listener' && remoteMeta.videoAllowed !== false;
+        const canRecvVideo = remoteRole !== 'listener';
+        if (canSendVideo && canRecvVideo) return 'sendrecv';
+        if (canSendVideo && !canRecvVideo) return 'sendonly';
+        if (!canSendVideo && canRecvVideo) return 'recvonly';
+        return 'inactive';
+    }
+
     createPeerConnection(id, role, offerer = false) {
         if (this.peers.has(id)) return this.peers.get(id);
+
         const pc = new RTCPeerConnection(this.rtcConfig);
         const entry = {
             pc,
@@ -164,27 +246,26 @@ class HadchiWebRTCEngine {
             disconnectedAt: 0,
             slots: {},
             remoteSession: null,
-            session: Math.random().toString(36).slice(2),
-            queue: Promise.resolve()
+            session: Math.random().toString(36).slice(2)
         };
         this.peers.set(id, entry);
 
         if (offerer) {
-            const audio = this.localStream?.getAudioTracks()[0] || null;
-            entry.slots.audio = pc.addTransceiver(audio || 'audio', {
-                direction: role === 'listener' ? 'sendonly' : 'sendrecv',
-                streams: audio && this.localStream ? [this.localStream] : []
+            const remoteMeta = this.members.get(id) || {};
+            const audioTrack = this.localStream?.getAudioTracks()[0] || null;
+            entry.slots.audio = pc.addTransceiver(audioTrack || 'audio', {
+                direction: this._desiredAudioDirection(role),
+                streams: audioTrack && this.localStream ? [this.localStream] : []
             });
-            if (role !== 'listener' && this.speaker && this.videoAllowed && this.members.get(id)?.videoAllowed !== false) {
-                const video = this.localStream?.getVideoTracks()[0] || null;
-                entry.slots.video = pc.addTransceiver(video || 'video', {
-                    direction: 'sendrecv',
-                    streams: video && this.localStream ? [this.localStream] : []
-                });
-            }
+
+            const videoTrack = this.localStream?.getVideoTracks().find(t => t.readyState === 'live') || null;
+            entry.slots.video = pc.addTransceiver(videoTrack || 'video', {
+                direction: this._desiredVideoDirection(role, remoteMeta),
+                streams: videoTrack && this.localStream ? [this.localStream] : []
+            });
         }
 
-        pc.onicecandidate = e => {
+        pc.onicecandidate = (e) => {
             if (e.candidate && this.running && this.peers.get(id) === entry) {
                 this.sendSignal(id, 'ice-candidate', {
                     candidate: e.candidate.toJSON(),
@@ -203,21 +284,29 @@ class HadchiWebRTCEngine {
             }
         };
 
-        pc.ontrack = e => {
-            if (this.peers.get(id) !== entry || role === 'listener' || ((!this.speaker || !this.videoAllowed) && e.track.kind !== 'audio')) return;
+        pc.ontrack = (e) => {
+            if (this.peers.get(id) !== entry) return;
             const track = e.track;
+            if (!track) return;
+
             if (e.streams && e.streams[0]) {
                 e.streams[0].getTracks().forEach(t => {
-                    if (!entry.stream.getTracks().includes(t)) entry.stream.addTrack(t);
+                    if (!entry.stream.getTracks().includes(t)) {
+                        entry.stream.addTrack(t);
+                    }
                 });
             }
-            if (!entry.stream.getTracks().includes(track)) entry.stream.addTrack(track);
+            if (!entry.stream.getTracks().includes(track)) {
+                entry.stream.addTrack(track);
+            }
 
             const notify = () => {
                 if (this.peers.get(id) === entry) {
-                    this.onRemoteTrack(id, entry.stream, track, this.members.get(id));
+                    const currentMember = this.members.get(id) || { role, name: '' };
+                    this.onRemoteTrack(id, entry.stream, track, currentMember);
                 }
             };
+
             track.addEventListener('unmute', notify);
             track.addEventListener('mute', notify);
             track.addEventListener('ended', notify);
@@ -231,7 +320,7 @@ class HadchiWebRTCEngine {
                 this.onPeerConnected(id, this.members.get(id));
                 this.onState('connected');
             } else if (pc.connectionState === 'disconnected') {
-                entry.disconnectedAt ||= Date.now();
+                entry.disconnectedAt = entry.disconnectedAt || Date.now();
                 this.onState('reconnecting');
             } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
                 this.closePeer(id);
@@ -245,42 +334,32 @@ class HadchiWebRTCEngine {
     async offer(id, member, force = false) {
         const existing = this.peers.get(id);
         if (existing && !force) {
-            if (
-                (existing.pc.connectionState === 'connected' && !existing.disconnectedAt) ||
-                (Date.now() - existing.created < 12000 && !existing.disconnectedAt) ||
-                (existing.disconnectedAt && Date.now() - existing.disconnectedAt < 6000)
-            ) {
+            const healthy = existing.pc.connectionState === 'connected' && !existing.disconnectedAt;
+            const recentlyCreated = Date.now() - existing.created < 10000 && !existing.disconnectedAt;
+            const recentlyDisconnected = existing.disconnectedAt && Date.now() - existing.disconnectedAt < 5000;
+            if (healthy || recentlyCreated || recentlyDisconnected) {
                 return;
             }
-            this.closePeer(id);
         }
 
-        let e = existing;
-        if (!e || force) {
-            if (e) this.closePeer(id);
-            e = this.createPeerConnection(id, member.role, true);
-        }
+        if (existing) this.closePeer(id);
+        const e = this.createPeerConnection(id, member.role, true);
 
         try {
-            const audio = this.localStream?.getAudioTracks()[0] || null;
+            const audioTrack = this.localStream?.getAudioTracks()[0] || null;
             if (e.slots.audio?.sender) {
-                e.slots.audio.direction = member.role === 'listener' ? 'sendonly' : 'sendrecv';
-                await e.slots.audio.sender.replaceTrack(audio);
-            }
-            const video = this.localStream?.getVideoTracks()[0] || null;
-            if (member.role !== 'listener' && this.speaker && this.videoAllowed && member.videoAllowed !== false) {
-                if (!e.slots.video) {
-                    e.slots.video = e.pc.addTransceiver(video || 'video', {
-                        direction: 'sendrecv',
-                        streams: video && this.localStream ? [this.localStream] : []
-                    });
-                } else {
-                    e.slots.video.direction = 'sendrecv';
-                    await e.slots.video.sender.replaceTrack(video);
-                }
+                e.slots.audio.direction = this._desiredAudioDirection(member.role);
+                await e.slots.audio.sender.replaceTrack(audioTrack);
             }
 
-            await e.pc.setLocalDescription(await e.pc.createOffer());
+            const videoTrack = this.localStream?.getVideoTracks().find(t => t.readyState === 'live') || null;
+            if (e.slots.video?.sender) {
+                e.slots.video.direction = this._desiredVideoDirection(member.role, member);
+                await e.slots.video.sender.replaceTrack(videoTrack);
+            }
+
+            const offerDesc = await e.pc.createOffer();
+            await e.pc.setLocalDescription(offerDesc);
             await this.sendSignal(id, 'offer', {
                 description: e.pc.localDescription.toJSON(),
                 session: e.session
@@ -304,8 +383,10 @@ class HadchiWebRTCEngine {
     }
 
     async handleSignalMessage(msg) {
-        const id = msg.sender_id, p = msg.payload || {};
-        if (!id || id === this.peerId) return;
+        const id = msg.sender_id;
+        const p = msg.payload || {};
+        if (!id || id === this.peerId || !this.running) return;
+
         if (msg.type === 'bye') {
             this.members.delete(id);
             this.closePeer(id);
@@ -314,11 +395,21 @@ class HadchiWebRTCEngine {
 
         const member = this.remember(id, p.meta);
         if (!member) return;
+
         const offerer = this.offersTo(id, member.role);
 
-        if (['join', 'presence', 'hello', 'request-offer', 'media-state'].includes(msg.type)) {
-            if (msg.type === 'join') await this.sendSignal(id, 'hello', {});
-            if (offerer) await this.offer(id, member, false);
+        if (msg.type === 'request-offer') {
+            await this.offer(id, member, true);
+            return;
+        }
+
+        if (['join', 'presence', 'hello', 'media-state'].includes(msg.type)) {
+            if (msg.type === 'join') {
+                await this.sendSignal(id, 'hello', {});
+            }
+            if (offerer) {
+                await this.offer(id, member, false);
+            }
             return;
         }
 
@@ -326,24 +417,29 @@ class HadchiWebRTCEngine {
             let e = this.peers.get(id);
             const pending = e?.pending || [];
             if (e) this.closePeer(id);
+
             e = this.createPeerConnection(id, member.role, false);
             e.remoteSession = p.session;
             e.pending = pending;
 
             await e.pc.setRemoteDescription(p.description);
+
             for (const t of e.pc.getTransceivers()) {
-                const kind = t.receiver.track.kind;
+                const kind = t.receiver?.track?.kind || t.sender?.track?.kind;
                 e.slots[kind] = t;
-                if (kind === 'video' && (!this.videoAllowed || member.videoAllowed === false || !this.speaker)) {
-                    t.direction = 'inactive';
-                } else if (this.speaker && member.role !== 'listener') {
-                    t.direction = 'sendrecv';
-                    await t.sender.replaceTrack(this.localStream?.getTracks().find(track => track.kind === kind) || null);
-                } else {
-                    t.direction = kind === 'audio' ? 'recvonly' : 'inactive';
+                if (kind === 'audio') {
+                    t.direction = this._desiredAudioDirection(member.role);
+                    const track = this.localStream?.getAudioTracks()[0] || null;
+                    if (t.sender) await t.sender.replaceTrack(track);
+                } else if (kind === 'video') {
+                    t.direction = this._desiredVideoDirection(member.role, member);
+                    const track = this.localStream?.getVideoTracks().find(tr => tr.readyState === 'live') || null;
+                    if (t.sender) await t.sender.replaceTrack(track);
                 }
             }
-            await e.pc.setLocalDescription(await e.pc.createAnswer());
+
+            const answerDesc = await e.pc.createAnswer();
+            await e.pc.setLocalDescription(answerDesc);
             await this.sendSignal(id, 'answer', {
                 description: e.pc.localDescription.toJSON(),
                 session: e.session,
@@ -362,6 +458,7 @@ class HadchiWebRTCEngine {
             let e = this.peers.get(id);
             if (!e) e = this.createPeerConnection(id, member.role, offerer);
             if (!e) return;
+
             if (e.remoteSession === p.session && e.pc.remoteDescription) {
                 try { await e.pc.addIceCandidate(p.candidate); } catch (_) {}
             } else {
@@ -387,27 +484,34 @@ class HadchiWebRTCEngine {
 
     async addLocalVideoTrack(track) {
         if (!this.speaker || !this.videoAllowed || !this.running) {
-            track.stop();
-            throw Error('المداخلة غير نشطة');
+            try { track.stop(); } catch (_) {}
+            throw new Error('المداخلة غير نشطة');
         }
+
         if (!this.localStream) this.localStream = new MediaStream();
         for (const old of this.localStream.getVideoTracks()) {
             this.localStream.removeTrack(old);
-            if (old !== track) old.stop();
+            if (old !== track) {
+                try { old.stop(); } catch (_) {}
+            }
         }
+        track.enabled = true;
         this.localStream.addTrack(track);
 
         for (const [id, e] of this.peers.entries()) {
-            if (e.role === 'listener') continue;
             const member = this.members.get(id) || { role: e.role, videoAllowed: true };
+            const dir = this._desiredVideoDirection(member.role, member);
+
             if (!e.slots.video) {
                 e.slots.video = e.pc.addTransceiver(track, {
-                    direction: 'sendrecv',
+                    direction: dir,
                     streams: [this.localStream]
                 });
             } else {
-                e.slots.video.direction = 'sendrecv';
-                await e.slots.video.sender.replaceTrack(track);
+                e.slots.video.direction = dir;
+                if (e.slots.video.sender) {
+                    await e.slots.video.sender.replaceTrack(track);
+                }
             }
 
             if (e.offerer || this.offersTo(id, e.role)) {
@@ -418,26 +522,37 @@ class HadchiWebRTCEngine {
             }
         }
 
-        track.addEventListener('ended', () => this.publishMediaState());
+        track.addEventListener('ended', () => {
+            this.publishMediaState();
+        });
+
         await this.publishMediaState();
     }
 
     async removeLocalVideoTrack() {
         for (const t of this.localStream?.getVideoTracks() || []) {
             this.localStream.removeTrack(t);
-            t.stop();
+            try { t.stop(); } catch (_) {}
         }
+
         await Promise.allSettled(
             [...this.peers.values()]
                 .filter(e => e.slots.video?.sender)
-                .map(e => e.slots.video.sender.replaceTrack(null))
+                .map(async (e) => {
+                    await e.slots.video.sender.replaceTrack(null);
+                    const member = this.members.get(e.role) || { role: e.role };
+                    e.slots.video.direction = this._desiredVideoDirection(e.role, member);
+                })
         );
+
         await this.publishMediaState();
     }
 
     setMicrophoneMuted(muted) {
-        this.microphoneMuted = muted;
-        this.localStream?.getAudioTracks().forEach(t => t.enabled = !muted);
+        this.microphoneMuted = !!muted;
+        this.localStream?.getAudioTracks().forEach(t => {
+            t.enabled = !this.microphoneMuted;
+        });
         this.publishMediaState();
     }
 }
