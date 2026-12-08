@@ -13,7 +13,7 @@
     <title>هادشي لي وقع معايا</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="webrtc-engine.js?v=11"></script>
+    <script src="webrtc-engine.js?v=12"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -36,7 +36,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=12">
     <style>
         button:not(.is-off):not(.is-on):not(.active):focus {
             outline: none;
@@ -1734,8 +1734,15 @@
 
         async function changeRoomCamera(admin) {
             const engine = admin ? adminRtc : listenerCallRtc;
-            if (!admin && (callMode !== 'video' || cameraLocked)) return;
-            if (!engine?.running || cameraBusy) return;
+            if (!admin && (callMode !== 'video' || cameraLocked)) {
+                showToast('وضع الكاميرا غير مفعل لهذه المداخلة.', 'info');
+                return;
+            }
+            if (!engine || !engine.running) {
+                showToast('افتح البث أو المداخلة أولاً ثم جرّب تشغيل الكاميرا.', 'info');
+                return;
+            }
+            if (cameraBusy) return;
 
             const button = document.getElementById((admin ? 'admin' : 'listener') + 'RoomCam');
             cameraBusy = true;
@@ -1745,20 +1752,38 @@
                 if (engine.cameraOn) {
                     await engine.removeLocalVideoTrack();
                 } else {
-                    const stream = await navigator.mediaDevices.getUserMedia({
-                        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-                        audio: false
-                    });
-                    const track = stream.getVideoTracks()[0];
-                    if (!track) throw new Error('لا توجد كاميرا');
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        throw new Error('المتصفح لا يدعم الوصول إلى الكاميرا في هذا الوضع');
+                    }
+
+                    let stream = null;
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: { ideal: 'user' } },
+                            audio: false
+                        });
+                    } catch (_) {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: true,
+                            audio: false
+                        });
+                    }
+
+                    const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+                    if (!track) {
+                        throw new Error('لم يتم العثور على كاميرا متاحة');
+                    }
+
                     if (!admin && (cameraLocked || callMode !== 'video')) {
                         track.stop();
                         return;
                     }
+
                     await engine.addLocalVideoTrack(track);
                     track.addEventListener('ended', () => {
                         if ((admin ? adminRtc : listenerCallRtc) === engine) {
-                            if (admin) isAdminCameraOn = false; else isListenerCameraOn = false;
+                            if (admin) isAdminCameraOn = false;
+                            else isListenerCameraOn = false;
                             renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
                             refreshRoomButtons();
                         }
@@ -1766,11 +1791,20 @@
                 }
 
                 if ((admin ? adminRtc : listenerCallRtc) !== engine) return;
-                if (admin) isAdminCameraOn = engine.cameraOn; else isListenerCameraOn = engine.cameraOn;
+                if (admin) isAdminCameraOn = !!engine.cameraOn;
+                else isListenerCameraOn = !!engine.cameraOn;
+
                 renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
                 refreshRoomButtons();
             } catch (e) {
-                showToast('تعذر تشغيل الكاميرا: ' + e.message, 'error');
+                if (admin) isAdminCameraOn = false;
+                else isListenerCameraOn = false;
+                renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
+                refreshRoomButtons();
+                const msg = e?.name === 'NotAllowedError'
+                    ? 'تم رفض إذن الكاميرا من المتصفح أو الهاتف'
+                    : (e?.message || 'تعذر تشغيل الكاميرا');
+                showToast('تعذر تشغيل الكاميرا: ' + msg, 'error');
             } finally {
                 cameraBusy = false;
                 if (button) button.disabled = false;
