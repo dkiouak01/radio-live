@@ -13,7 +13,7 @@
     <title>هادشي لي وقع معايا</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="webrtc-engine.js?v=9"></script>
+    <script src="webrtc-engine.js?v=10"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -702,7 +702,12 @@
         async function loadRtcConfig() {
             if (!rtcConfigPromise) {
                 rtcConfigPromise = Promise.resolve({
-                    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+                    iceServers: [
+                        { urls: 'stun:stun.l.google.com:19302' },
+                        { urls: 'stun:stun1.l.google.com:19302' },
+                        { urls: 'stun:stun.cloudflare.com:3478' },
+                        { urls: 'stun:stun.services.mozilla.com' }
+                    ]
                 });
             }
             return rtcConfigPromise;
@@ -1175,11 +1180,11 @@
         function startAutoSyncLoop() {
             if (autoSyncInterval) clearInterval(autoSyncInterval);
             autoSyncInterval = setInterval(async () => {
-                if (streamStatus === 'live' || adminRtc || adminStarting || statusChanging || endingCalls || syncing) {
+                if (streamStatus === 'live' || adminRtc || listenerCallRtc || adminStarting || callStarting || statusChanging || endingCalls || syncing) {
                     return;
                 }
                 await syncAllLiveData(false);
-            }, 10000);
+            }, 12000);
         }
 
         async function syncAllLiveData(forceRender = false) {
@@ -1252,24 +1257,47 @@
         }
         function attachRemoteStreamToHost(host, id, stream, track, member = {}) {
             if (!host || !stream || member.role === 'listener') return;
-            const hasLiveVideo = stream.getVideoTracks().some(t => t.readyState === 'live' && !t.muted);
-            const audioOnly = (host.id === 'listenerSilentRoomHost' && !hasLiveVideo) || (host.id === 'listenerMediaHost' && callMode === 'audio');
+            const audioTracks = stream.getAudioTracks();
+            const videoTracks = stream.getVideoTracks();
+            const hasLiveVideo = videoTracks.some(t => t.readyState === 'live' && !t.muted);
+            const audioOnly = (host.id === 'listenerSilentRoomHost' && !hasLiveVideo) || (host.id === 'listenerMediaHost' && callMode === 'audio' && !hasLiveVideo);
             const card = personCard(host, id, member);
             card.classList.toggle('audio-only', audioOnly);
-            if (stream.getAudioTracks().length) {
+
+            if (audioTracks.length) {
                 let audio = card.querySelector('audio');
-                if (!audio) { audio = document.createElement('audio'); audio.autoplay = true; audio.hidden = true; card.append(audio); }
-                if (!audio.srcObject) audio.srcObject = new MediaStream(stream.getAudioTracks());
+                if (!audio) {
+                    audio = document.createElement('audio');
+                    audio.autoplay = true;
+                    audio.playsInline = true;
+                    card.append(audio);
+                }
+                const nextAudioStream = new MediaStream(audioTracks);
+                if (!audio.srcObject || audio.srcObject.getAudioTracks().length !== audioTracks.length) {
+                    audio.srcObject = nextAudioStream;
+                }
                 audio.muted = host.id === 'listenerSilentRoomHost' && (!isListenerAudioUnlocked || isListenerAudioMuted);
                 if (!audio.muted) playRoomAudio(audio, host);
             }
-            if (stream.getVideoTracks().length) {
+
+            if (videoTracks.length) {
                 let video = card.querySelector('video');
-                if (!video) { video = document.createElement('video'); video.autoplay = true; video.playsInline = true; video.muted = true; card.querySelector('.room-visual').append(video); }
-                if (!video.srcObject) video.srcObject = new MediaStream(stream.getVideoTracks());
+                if (!video) {
+                    video = document.createElement('video');
+                    video.autoplay = true;
+                    video.playsInline = true;
+                    video.muted = true;
+                    card.querySelector('.room-visual').append(video);
+                }
+                const currentIds = (video.srcObject?.getVideoTracks() || []).map(t => t.id).join(',');
+                const nextIds = videoTracks.map(t => t.id).join(',');
+                if (!video.srcObject || currentIds !== nextIds) {
+                    video.srcObject = new MediaStream(videoTracks);
+                }
                 video.play().catch(() => {});
             }
-            setCardMedia(card, { ...member, camera: member.camera || hasLiveVideo });
+
+            setCardMedia(card, { ...member, camera: !!(member.camera || hasLiveVideo || videoTracks.some(t => t.readyState === 'live')) });
         }
         function playRoomAudio(audio, host) {
             audio.play().catch(() => {
