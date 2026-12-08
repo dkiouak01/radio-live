@@ -13,7 +13,7 @@
     <title>هادشي لي وقع معايا</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="webrtc-engine.js?v=12"></script>
+    <script src="webrtc-engine.js?v=13"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -36,7 +36,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="style.css?v=13">
     <style>
         button:not(.is-off):not(.is-on):not(.active):focus {
             outline: none;
@@ -1189,7 +1189,7 @@
         function startAutoSyncLoop() {
             if (autoSyncInterval) clearInterval(autoSyncInterval);
             autoSyncInterval = setInterval(async () => {
-                if (streamStatus === 'live' || adminRtc || listenerCallRtc || adminStarting || callStarting || statusChanging || endingCalls || syncing) {
+                if (streamStatus === 'live' || adminRtc || listenerCallRtc || adminStarting || callStarting || statusChanging || endingCalls || syncing || cameraBusy) {
                     return;
                 }
                 await syncAllLiveData(false);
@@ -1282,6 +1282,11 @@
             return card;
         }
 
+        function _hasLiveVideoOnElement(video) {
+            if (!video || !video.srcObject) return false;
+            return video.srcObject.getVideoTracks().some(t => t.readyState === 'live' && t.enabled !== false);
+        }
+
         function setCardMedia(card, member = {}) {
             if (!card) return;
             const micEl = card.querySelector('.room-mic');
@@ -1293,18 +1298,14 @@
             }
 
             const video = card.querySelector('video');
-            const hasTrack = !!(
-                video &&
-                video.srcObject &&
-                video.srcObject.getVideoTracks().some(t => t.readyState === 'live' && t.enabled !== false && !t.muted)
-            );
-            const visible = !!(member.camera || hasTrack);
+            const liveTrack = _hasLiveVideoOnElement(video);
+            const visible = !!(liveTrack || member.camera);
 
             card.classList.toggle('has-video', visible);
             if (video) {
                 video.hidden = !visible;
                 video.style.opacity = visible ? '1' : '0';
-                if (visible && video.paused) {
+                if (visible && liveTrack && video.paused) {
                     video.play().catch(() => {});
                 }
             }
@@ -1315,8 +1316,8 @@
 
             const audioTracks = stream.getAudioTracks().filter(t => t.readyState !== 'ended');
             const videoTracks = stream.getVideoTracks().filter(t => t.readyState !== 'ended');
-            const hasLiveVideo = videoTracks.some(t => t.readyState === 'live' && t.enabled !== false && !t.muted);
-            const showVideo = !!(member.camera || hasLiveVideo);
+            const hasLiveVideo = videoTracks.some(t => t.readyState === 'live' && t.enabled !== false);
+            const showVideo = !!(hasLiveVideo || member.camera);
             const audioOnly =
                 (host.id === 'listenerSilentRoomHost' && !showVideo) ||
                 (host.id === 'listenerMediaHost' && callMode === 'audio' && !showVideo);
@@ -1358,7 +1359,7 @@
                         video.srcObject = new MediaStream(videoTracks);
                     }
                     if (video.paused) video.play().catch(() => {});
-                } else if (video) {
+                } else if (video && !member.camera) {
                     video.srcObject = null;
                     video.remove();
                 }
@@ -1386,7 +1387,10 @@
                 onRemoteTrack: (id, stream, track, member) => attachRemoteStreamToHost(host, id, stream, track, member),
                 onMediaState: (id, member) => {
                     const card = document.getElementById(host.id + '-' + id);
-                    if (card) setCardMedia(card, member);
+                    if (!card) return;
+                    const video = card.querySelector('video');
+                    const liveTrack = _hasLiveVideoOnElement(video);
+                    setCardMedia(card, { ...member, camera: liveTrack || !!member.camera });
                 },
                 onPeerDisconnected: id => {
                     document.getElementById(host.id + '-' + id)?.remove();
@@ -1564,12 +1568,12 @@
 
         async function startAdminBroadcastWebRTC() {
             const wrapper = document.getElementById('webrtcContainerWrapper'), host = document.getElementById('adminMediaHost');
-            if (!isAdminAuthenticated || !adminToken) return false;
+            if (!isAdminAuthenticated || !adminToken || streamStatus !== 'live') return false;
             if (adminRtc || adminStarting) return !!adminRtc;
             adminManualLeft = false;
             adminStarting = true; wrapper.classList.remove('hidden'); document.getElementById('adminRoomRetry').hidden = true; roomPlaceholder(host, 'جاري تحميل محرك البث وتشغيل الميكروفون…');
             const ready = await ensureWebRtcEngine();
-            if (!ready) {
+            if (!ready || streamStatus !== 'live') {
                 adminStarting = false;
                 document.getElementById('adminRoomRetry').hidden = false;
                 roomPlaceholder(host, 'محرك البث غير محمّل بعد. تأكد من رفع webrtc-engine.js.');
@@ -1580,9 +1584,9 @@
             adminRtc = engine;
             try {
                 engine.rtcConfig = await loadRtcConfig();
-                if (adminRtc !== engine) return false;
+                if (adminRtc !== engine || streamStatus !== 'live') return false;
                 await engine.start({ audio: true, video: false });
-                if (adminRtc !== engine) return false;
+                if (adminRtc !== engine || streamStatus !== 'live') return false;
                 renderLocal(host, engine);
                 refreshRoomButtons();
                 if (![...engine.peers.values()].some(e => e.pc.connectionState === 'connected')) {
@@ -1738,7 +1742,7 @@
                 showToast('وضع الكاميرا غير مفعل لهذه المداخلة.', 'info');
                 return;
             }
-            if (!engine || !engine.running) {
+            if (!engine || !engine.running || statusChanging) {
                 showToast('افتح البث أو المداخلة أولاً ثم جرّب تشغيل الكاميرا.', 'info');
                 return;
             }
@@ -1774,14 +1778,14 @@
                         throw new Error('لم يتم العثور على كاميرا متاحة');
                     }
 
-                    if (!admin && (cameraLocked || callMode !== 'video')) {
+                    if (!engine.running || (!admin && (cameraLocked || callMode !== 'video'))) {
                         track.stop();
                         return;
                     }
 
                     await engine.addLocalVideoTrack(track);
                     track.addEventListener('ended', () => {
-                        if ((admin ? adminRtc : listenerCallRtc) === engine) {
+                        if ((admin ? adminRtc : listenerCallRtc) === engine && engine.running) {
                             if (admin) isAdminCameraOn = false;
                             else isListenerCameraOn = false;
                             renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
@@ -1790,7 +1794,7 @@
                     });
                 }
 
-                if ((admin ? adminRtc : listenerCallRtc) !== engine) return;
+                if ((admin ? adminRtc : listenerCallRtc) !== engine || !engine.running) return;
                 if (admin) isAdminCameraOn = !!engine.cameraOn;
                 else isListenerCameraOn = !!engine.cameraOn;
 
@@ -1799,12 +1803,16 @@
             } catch (e) {
                 if (admin) isAdminCameraOn = false;
                 else isListenerCameraOn = false;
-                renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
+                if (engine.running) {
+                    renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
+                }
                 refreshRoomButtons();
-                const msg = e?.name === 'NotAllowedError'
-                    ? 'تم رفض إذن الكاميرا من المتصفح أو الهاتف'
-                    : (e?.message || 'تعذر تشغيل الكاميرا');
-                showToast('تعذر تشغيل الكاميرا: ' + msg, 'error');
+                if (engine.running && !statusChanging) {
+                    const msg = e?.name === 'NotAllowedError'
+                        ? 'تم رفض إذن الكاميرا من المتصفح أو الهاتف'
+                        : (e?.message || 'تعذر تشغيل الكاميرا');
+                    showToast('تعذر تشغيل الكاميرا: ' + msg, 'error');
+                }
             } finally {
                 cameraBusy = false;
                 if (button) button.disabled = false;
@@ -1963,6 +1971,17 @@
             statusChanging = true;
             manualStatusTimestamp = Date.now();
             try {
+                if (status !== 'live') {
+                    previousStreamStatus = status;
+                    streamStatus = status;
+                    adminManualLeft = false;
+                    hasAcceptedListenOnly = false;
+                    hasRejectedStreamInvite = false;
+                    closeStreamInviteModal();
+                    await closeAdminBroadcastWebRTC(false);
+                    updateStreamUI();
+                }
+
                 const { ok, data } = await apiRequest('set_stream_status', 'POST', { status }, '', true);
                 if (!ok) {
                     showToast('خطأ في تغيير حالة البث: ' + (data.error || ''), 'error');
@@ -1981,11 +2000,6 @@
                     await startAdminBroadcastWebRTC();
                     showToast('تم فتح البث المباشر!', 'success');
                 } else {
-                    adminManualLeft = false;
-                    hasAcceptedListenOnly = false;
-                    hasRejectedStreamInvite = false;
-                    closeStreamInviteModal();
-                    await closeAdminBroadcastWebRTC(false);
                     showToast(status === 'paused' ? 'تم إيقاف البث مؤقتاً.' : 'تم إغلاق البث المباشر.', 'info');
                 }
             } catch (e) {
