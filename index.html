@@ -13,7 +13,7 @@
     <title>هادشي لي وقع معايا</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="webrtc-engine.js?v=10"></script>
+    <script src="webrtc-engine.js?v=11"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script>
@@ -36,7 +36,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=11">
     <style>
         button:not(.is-off):not(.is-on):not(.active):focus {
             outline: none;
@@ -1235,61 +1235,93 @@
         function roomPlaceholder(host, text) {
             if (!host.querySelector('.room-person')) {
                 host.replaceChildren();
-                const el = document.createElement('div'); el.className = 'webrtc-placeholder-msg';
-                el.textContent = text; host.append(el);
+                const el = document.createElement('div');
+                el.className = 'webrtc-placeholder-msg';
+                el.textContent = text;
+                host.append(el);
             }
         }
+
         function updateRoomConnection(host, state) {
             const label = host.closest('.room-panel')?.querySelector('.room-status');
-            if (label) { label.dataset.state = state; label.textContent = ({ connected: 'متصل', connecting: 'جاري الاتصال', reconnecting: 'إعادة الاتصال' })[state] || 'في الانتظار'; }
+            if (label) {
+                label.dataset.state = state;
+                label.textContent = ({ connected: 'متصل', connecting: 'جاري الاتصال', reconnecting: 'إعادة الاتصال' })[state] || 'في الانتظار';
+            }
         }
+
         function personCard(host, id, member = {}, local = false) {
             const key = host.id + '-' + id;
             let card = document.getElementById(key);
+            const speakerName = member.name || (member.role === 'broadcaster' ? 'المذيع' : 'متدخل');
+            const roleText = local ? 'أنت' : (member.role === 'broadcaster' ? 'المذيع' : 'متدخل');
+
             if (card) {
-                const speakerName = member.name || (member.role === 'broadcaster' ? 'المذيع' : 'متدخل');
                 const strong = card.querySelector('strong');
                 const small = card.querySelector('small');
                 if (strong && speakerName) strong.textContent = speakerName;
-                if (small) small.textContent = local ? 'أنت' : member.role === 'broadcaster' ? 'المذيع' : 'متدخل';
+                if (small) small.textContent = roleText;
                 return card;
             }
+
             host.querySelector('.webrtc-placeholder-msg')?.remove();
             card = document.createElement('article');
             card.id = key;
             card.className = 'room-person';
-            card.innerHTML = '<div class="room-visual"><div class="room-avatar"><i class="fa-solid fa-user"></i></div></div><div class="room-person-info"><div><strong></strong><small></small></div><span class="room-mic" title="الميكروفون"><i class="fa-solid fa-microphone"></i></span></div>';
-            const speakerName = member.name || (member.role === 'broadcaster' ? 'المذيع' : 'متدخل');
+            card.innerHTML =
+                '<div class="room-visual"><div class="room-avatar"><i class="fa-solid fa-user"></i></div></div>' +
+                '<div class="room-person-info"><div><strong></strong><small></small></div>' +
+                '<span class="room-mic" title="الميكروفون"><i class="fa-solid fa-microphone"></i></span></div>';
+
             card.querySelector('strong').textContent = speakerName;
-            card.querySelector('small').textContent = local ? 'أنت' : member.role === 'broadcaster' ? 'المذيع' : 'متدخل';
+            card.querySelector('small').textContent = roleText;
+
             if (local) host.prepend(card);
             else host.append(card);
+
             return card;
         }
+
         function setCardMedia(card, member = {}) {
             if (!card) return;
             const micEl = card.querySelector('.room-mic');
             if (micEl) {
-                micEl.innerHTML = member.micMuted ? '<i class="fa-solid fa-microphone-slash"></i>' : '<i class="fa-solid fa-microphone"></i>';
+                micEl.innerHTML = member.micMuted
+                    ? '<i class="fa-solid fa-microphone-slash"></i>'
+                    : '<i class="fa-solid fa-microphone"></i>';
                 micEl.classList.toggle('is-muted', !!member.micMuted);
             }
+
             const video = card.querySelector('video');
-            const hasTrack = !!(video && video.srcObject && video.srcObject.getVideoTracks().some(t => t.readyState === 'live'));
-            const visible = !!(member.camera && hasTrack);
+            const hasTrack = !!(
+                video &&
+                video.srcObject &&
+                video.srcObject.getVideoTracks().some(t => t.readyState === 'live' && t.enabled !== false && !t.muted)
+            );
+            const visible = !!(member.camera || hasTrack);
+
             card.classList.toggle('has-video', visible);
             if (video) {
                 video.hidden = !visible;
                 video.style.opacity = visible ? '1' : '0';
+                if (visible && video.paused) {
+                    video.play().catch(() => {});
+                }
             }
         }
+
         function attachRemoteStreamToHost(host, id, stream, track, member = {}) {
-            if (!host || !stream || member.role === 'listener') return;
+            if (!host || !stream) return;
+
             const audioTracks = stream.getAudioTracks().filter(t => t.readyState !== 'ended');
             const videoTracks = stream.getVideoTracks().filter(t => t.readyState !== 'ended');
-            const hasLiveVideo = videoTracks.some(t => t.readyState === 'live');
+            const hasLiveVideo = videoTracks.some(t => t.readyState === 'live' && t.enabled !== false && !t.muted);
             const showVideo = !!(member.camera || hasLiveVideo);
-            const audioOnly = (host.id === 'listenerSilentRoomHost' && !showVideo) || (host.id === 'listenerMediaHost' && callMode === 'audio' && !showVideo);
-            const card = personCard(host, id, member);
+            const audioOnly =
+                (host.id === 'listenerSilentRoomHost' && !showVideo) ||
+                (host.id === 'listenerMediaHost' && callMode === 'audio' && !showVideo);
+
+            const card = personCard(host, id, member, false);
             card.classList.toggle('audio-only', audioOnly);
 
             if (audioTracks.length) {
@@ -1334,31 +1366,45 @@
 
             setCardMedia(card, { ...member, camera: showVideo });
         }
+
         function playRoomAudio(audio, host) {
             audio.play().catch(() => {
                 const button = host.closest('.room-panel')?.querySelector('.room-unlock');
                 if (button) button.hidden = false;
             });
         }
+
         function unlockRoomAudio(button) {
             const audios = [...button.closest('.room-panel').querySelectorAll('audio')];
-            Promise.allSettled(audios.filter(a => !a.muted).map(a => a.play())).then(results => { button.hidden = results.every(r => r.status === 'fulfilled'); });
+            Promise.allSettled(audios.filter(a => !a.muted).map(a => a.play())).then(results => {
+                button.hidden = results.every(r => r.status === 'fulfilled');
+            });
         }
+
         function roomCallbacks(host) {
             return {
                 onRemoteTrack: (id, stream, track, member) => attachRemoteStreamToHost(host, id, stream, track, member),
-                onMediaState: (id, member) => { const card = document.getElementById(host.id + '-' + id); if (card) setCardMedia(card, member); },
-                onPeerDisconnected: id => { document.getElementById(host.id + '-' + id)?.remove(); roomPlaceholder(host, 'في انتظار المتحدثين…'); },
+                onMediaState: (id, member) => {
+                    const card = document.getElementById(host.id + '-' + id);
+                    if (card) setCardMedia(card, member);
+                },
+                onPeerDisconnected: id => {
+                    document.getElementById(host.id + '-' + id)?.remove();
+                    roomPlaceholder(host, 'في انتظار المتحدثين…');
+                },
                 onState: state => updateRoomConnection(host, state)
             };
         }
+
         function renderLocal(host, engine) {
             if (!host || !engine) return;
             const card = personCard(host, 'local', engine.metadata(), true);
             card.classList.toggle('audio-only', !engine.videoAllowed);
+
             const liveVideos = (engine.localStream?.getVideoTracks() || []).filter(t => t.readyState === 'live' && t.enabled);
             const visual = card.querySelector('.room-visual');
             let video = visual?.querySelector('video');
+
             if (liveVideos.length && visual) {
                 if (!video) {
                     video = document.createElement('video');
@@ -1377,8 +1423,10 @@
                 video.srcObject = null;
                 video.remove();
             }
+
             setCardMedia(card, { ...engine.metadata(), camera: liveVideos.length > 0 });
         }
+
         function refreshRoomButtons() {
             for (const [prefix, mic, cam] of [['admin', isAdminMicMuted, isAdminCameraOn], ['listener', isListenerMicMuted, isListenerCameraOn]]) {
                 const m = document.getElementById(prefix + 'RoomMic'), c = document.getElementById(prefix + 'RoomCam');
@@ -1660,6 +1708,7 @@
                 modal.classList.add('hidden');
             }
         }
+
         async function respondToInvite(accept) {
             if (inviteBusy || !pendingInvite || !currentListener) return;
             inviteBusy = true; const req = pendingInvite; document.getElementById('incomingCallModal').classList.add('hidden');
@@ -1671,6 +1720,7 @@
                 else showToast('تم رفض الدعوة.', 'info');
             } catch (e) { showToast('تعذر الاتصال بالخادم', 'error'); } finally { inviteBusy = false; try { await refreshListenerSession(); } catch (_) {} }
         }
+
         function acceptIncomingCall() { return respondToInvite(true); }
         function rejectIncomingCall() { return respondToInvite(false); }
 
@@ -1681,18 +1731,30 @@
         function toggleListenerMic() { if (!listenerCallRtc?.running || micLocked) return; isListenerMicMuted = !isListenerMicMuted; listenerCallRtc.setMicrophoneMuted(isListenerMicMuted); renderLocal(document.getElementById('listenerMediaHost'), listenerCallRtc); refreshRoomButtons(); }
 
         async function toggleListenerCamera() { await changeRoomCamera(false); }
+
         async function changeRoomCamera(admin) {
-            const engine = admin ? adminRtc : listenerCallRtc; if (!admin && (callMode !== 'video' || cameraLocked)) return; if (!engine?.running || !engine.localStream || cameraBusy) return;
-            const button = document.getElementById((admin ? 'admin' : 'listener') + 'RoomCam'); cameraBusy = true; button.disabled = true;
+            const engine = admin ? adminRtc : listenerCallRtc;
+            if (!admin && (callMode !== 'video' || cameraLocked)) return;
+            if (!engine?.running || cameraBusy) return;
+
+            const button = document.getElementById((admin ? 'admin' : 'listener') + 'RoomCam');
+            cameraBusy = true;
+            if (button) button.disabled = true;
+
             try {
                 if (engine.cameraOn) {
-                    engine.localStream.getVideoTracks().forEach(t => forceStopMediaTracks(new MediaStream([t])));
                     await engine.removeLocalVideoTrack();
                 } else {
-                    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                        audio: false
+                    });
                     const track = stream.getVideoTracks()[0];
-                    if (!track) throw Error('لا توجد كاميرا');
-                    if (!admin && (cameraLocked || callMode !== 'video')) { track.stop(); return; }
+                    if (!track) throw new Error('لا توجد كاميرا');
+                    if (!admin && (cameraLocked || callMode !== 'video')) {
+                        track.stop();
+                        return;
+                    }
                     await engine.addLocalVideoTrack(track);
                     track.addEventListener('ended', () => {
                         if ((admin ? adminRtc : listenerCallRtc) === engine) {
@@ -1702,11 +1764,18 @@
                         }
                     });
                 }
+
                 if ((admin ? adminRtc : listenerCallRtc) !== engine) return;
                 if (admin) isAdminCameraOn = engine.cameraOn; else isListenerCameraOn = engine.cameraOn;
                 renderLocal(document.getElementById(admin ? 'adminMediaHost' : 'listenerMediaHost'), engine);
                 refreshRoomButtons();
-            } catch (e) { showToast('تعذر تشغيل الكاميرا: ' + e.message, 'error'); } finally { cameraBusy = false; button.disabled = false; refreshRoomButtons(); }
+            } catch (e) {
+                showToast('تعذر تشغيل الكاميرا: ' + e.message, 'error');
+            } finally {
+                cameraBusy = false;
+                if (button) button.disabled = false;
+                refreshRoomButtons();
+            }
         }
 
         async function closeEmbeddedCall() {
@@ -1933,6 +2002,7 @@
         }
 
         function showAuthMode(register) { registrationMode = register; syncAccountUI(); }
+
         function syncAccountUI() {
             const logged = !!currentListener || isAdminAuthenticated;
             document.getElementById('authPanel').classList.toggle('hidden', logged);
@@ -1948,6 +2018,7 @@
             syncAdminOpenCallButton();
             syncContactBoxVisibility();
         }
+
         async function handleListenerLogin(e) {
             e.preventDefault(); if (authBusy) return; authBusy = true;
             const button = e.target.querySelector('[type=submit]'); button.disabled = true;
@@ -1979,6 +2050,7 @@
                 showToast('تم تسجيل الدخول', 'success');
             } catch (e) { showToast('تعذر الاتصال بالخادم', 'error'); } finally { authBusy = false; button.disabled = false; }
         }
+
         async function logoutAccount() { if (isAdminAuthenticated) await lockAdminSession(); else await logoutListener(); }
 
         async function refreshListenerSession() {
@@ -2169,6 +2241,7 @@
                 if (currentListener && !isAdminAuthenticated) await refreshListenerSession();
             }
         }
+
         function switchAdminTab(tab) {
             const tabs = [
                 ['live', 'adminLiveTab', 'tabLiveRequestsBtn'],
@@ -2186,6 +2259,7 @@
             }
             if (tab === 'invites') renderInviteUsers();
         }
+
         async function lockAdminSession() {
             if (streamStatus === 'live' || streamStatus === 'paused') {
                 try { await apiRequest('set_stream_status', 'POST', { status: 'offline' }, '', true); } catch (_) {}
@@ -2204,6 +2278,7 @@
             await switchView('home');
             showToast('تم تسجيل الخروج', 'info');
         }
+
         function syncAdminButtonVisibility() { syncAccountUI(); }
 
         async function loadAdminData(silent = false, forceRender = false) {
@@ -2285,6 +2360,7 @@
         function isHistoryEntry(row, origin) {
             return row.origin === origin && ['ended', 'rejected'].includes(row.status);
         }
+
         function updateHistoryButtons() {
             for (const [origin, id] of [['request', 'clearRequestHistoryBtn'], ['invite', 'clearInviteHistoryBtn']]) {
                 const count = liveRequests.filter(row => isHistoryEntry(row, origin)).length;
@@ -2293,6 +2369,7 @@
                 btn.setAttribute('aria-busy', String(historyBusy.has(origin)));
             }
         }
+
         function clearHistory(origin) {
             if (!['request', 'invite'].includes(origin) || !isAdminAuthenticated || historyBusy.has(origin) || !liveRequests.some(row => isHistoryEntry(row, origin))) return;
             const label = origin === 'request' ? 'المداخلات' : 'الدعوات';
@@ -2363,6 +2440,7 @@
         }
 
         function actionButton(label, action, cls = 'neutral') { return `<button type="button" class="table-action ${cls}" onclick="${action}">${label}</button>`; }
+
         function requestActions(r) {
             const id = r.id, u = users.find(x => String(x.id) === String(r.user_id) || (r.email && x.email && String(x.email).toLowerCase() === String(r.email).toLowerCase()));
             const uid = u ? u.id : r.user_id;
@@ -2374,16 +2452,20 @@
             if (r.status === 'accepted') return (actionButton(Number(r.mic_locked) ? 'السماح بالصوت' : 'كتم الميكروفون', `moderateCall('${escapeHtml(id)}','mic_locked',${!Number(r.mic_locked)})`) + (r.mode === 'video' ? actionButton(Number(r.camera_locked) ? 'السماح بالكاميرا' : 'إيقاف الكاميرا', `moderateCall('${escapeHtml(id)}','camera_locked',${!Number(r.camera_locked)})`) : '') + actionButton('إنهاء المداخلة', `updateLiveRequestStatus('${escapeHtml(id)}','ended')`, 'danger'));
             return '';
         }
+
         async function moderateCall(id, field, locked) { const { ok, data } = await apiRequest('moderate_call', 'POST', { id, field, locked }, '', true); if (!ok) showToast(data.error || 'تعذر تنفيذ الإجراء', 'error'); await loadAdminData(false, true); }
+
         function renderLiveRequestsTable() {
             const tbody = document.getElementById('liveRequestsTableBody'), rows = liveRequests.filter(r => r.origin !== 'invite');
             document.getElementById('emptyLiveRequests').classList.toggle('hidden', rows.length > 0);
             tbody.innerHTML = rows.map(r => `<tr><td data-label="المستمع"><strong>${escapeHtml(r.full_name)}</strong><small>${escapeHtml(r.email)}</small></td><td data-label="العمر والهاتف">${escapeHtml(r.age)} سنة <small>${escapeHtml(r.phone)}</small></td><td data-label="الموضوع">${escapeHtml(r.topic)}</td><td data-label="الحالة">${requestLabel(r.status)}${r.status !== 'waiting' ? ' · ' + modeLabel(r.mode) : ''}</td><td data-label="الإجراءات"><div class="table-actions">${requestActions(r)}</div></td></tr>`).join('');
         }
+
         function eligibleInviteUsers() {
             const q = document.getElementById('inviteSearch').value.trim().toLowerCase();
             return users.filter(u => !Number(u.is_blocked) && (`${u.first_name || ''} ${u.last_name || ''} ${u.email || ''}`).toLowerCase().includes(q));
         }
+
         function renderInviteUsers() {
             const host = document.getElementById('inviteUsers');
             const eligible = users.filter(u => !Number(u.is_blocked)).map(u => String(u.id));
@@ -2391,10 +2473,15 @@
             host.innerHTML = eligibleInviteUsers().map(u => `<label class="invite-person"><input type="checkbox" ${selectedInviteUsers.has(String(u.id)) ? 'checked' : ''} onchange="toggleInviteUser('${escapeHtml(u.id)}',this.checked)"><span><strong>${escapeHtml(u.first_name)} ${escapeHtml(u.last_name)}</strong><small>${escapeHtml(u.email)}</small></span><span class="invite-online ${Number(u.is_online) ? 'online' : ''}">${Number(u.is_online) ? 'متصل' : 'غير متصل'}</span></label>`).join('') || '<p class="invite-empty">لا توجد حسابات مطابقة.</p>';
             updateInviteSelection();
         }
+
         function updateInviteSelection() { document.getElementById('inviteSelectionCount').textContent = selectedInviteUsers.size + ' محدد'; document.getElementById('sendInvitesBtn').disabled = streamStatus !== 'live' || !selectedInviteUsers.size || inviteBusy; document.getElementById('inviteAvailability').textContent = streamStatus === 'live' ? 'تظهر الدعوة للمدعو عند فتح الموقع خلال البث.' : 'يجب فتح البث قبل إرسال الدعوات.'; }
+
         function toggleInviteUser(id, checked) { const key = String(id); if (checked) selectedInviteUsers.add(key); else selectedInviteUsers.delete(key); updateInviteSelection(); }
+
         function selectInviteUsers(all) { if (all) eligibleInviteUsers().forEach(u => selectedInviteUsers.add(String(u.id))); else selectedInviteUsers.clear(); renderInviteUsers(); }
+
         async function sendInvitations() { if (inviteBusy || !selectedInviteUsers.size || streamStatus !== 'live') return; inviteBusy = true; updateInviteSelection(); try { const mode = document.querySelector('input[name=inviteMode]:checked').value; const { ok, data } = await apiRequest('invite_users', 'POST', { user_ids: [...selectedInviteUsers], mode }, '', true); if (!ok) { showToast(data.error || 'تعذر إرسال الدعوات', 'error'); return; } showToast(`تم إرسال ${data.sent.length} دعوة${data.skipped.length ? '، وتجاوز ' + data.skipped.length + ' حساب' : ''}`, 'success'); data.sent.forEach(id => selectedInviteUsers.delete(String(id))); await loadAdminData(false, true); } finally { inviteBusy = false; updateInviteSelection(); } }
+
         function renderInviteHistory() { const rows = liveRequests.filter(r => r.origin === 'invite'); document.getElementById('inviteCount').textContent = rows.filter(r => r.status === 'calling').length; document.getElementById('inviteHistory').innerHTML = rows.map(r => `<article class="invite-history-row"><div><strong>${escapeHtml(r.full_name)}</strong><small>${modeLabel(r.mode)} · ${requestLabel(r.status)}</small></div><div class="table-actions">${requestActions(r)}</div></article>`).join('') || '<p class="invite-empty">لا توجد دعوات مرسلة بعد.</p>'; }
 
         function setFilter(filter) {
