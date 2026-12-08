@@ -498,9 +498,9 @@
         </div>
     </div>
 
-    <footer class="bg-white border-t border-slate-200 py-6 mt-auto">
+    <footer id="mainFooter" class="bg-white border-t border-slate-200 py-6 mt-auto">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 text-center">
-            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 max-w-3xl mx-auto space-y-3">
+            <div id="publicContactBox" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 max-w-3xl mx-auto space-y-3">
                 <p class="text-xs sm:text-sm font-bold text-slate-700">
                     للاستفسارات، الدعم التقني، أو اقتراح تحسينات على برنامج هادشي لي وقع معايا
                 </p>
@@ -662,6 +662,14 @@
         const requestLabel = st => ({ waiting: 'في الانتظار', calling: 'بانتظار الموافقة', accepted: 'مقبولة', rejected: 'مرفوضة', ended: 'منتهية' }[st] || 'غير معروفة');
         const uniquePeer = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
         const hasWebRtcEngine = () => typeof window.HadchiWebRTCEngine === 'function';
+
+        function syncContactBoxVisibility() {
+            const contactBox = document.getElementById('publicContactBox');
+            const adminView = document.getElementById('adminDashboardView');
+            if (!contactBox) return;
+            const inAdminView = !!(isAdminAuthenticated && adminView && !adminView.classList.contains('hidden'));
+            contactBox.classList.toggle('hidden', inAdminView);
+        }
 
         function ensureWebRtcEngine() {
             if (hasWebRtcEngine()) return Promise.resolve(true);
@@ -1795,6 +1803,7 @@
 
             syncListenerBroadcastAudio();
             syncAdminOpenCallButton();
+            syncContactBoxVisibility();
         }
 
         function rejoinListenRoom() {
@@ -1893,6 +1902,7 @@
             const activeView = (isAdminAuthenticated && adminView && !adminView.classList.contains('hidden')) ? 'admin' : 'home';
             syncNavButtons(activeView);
             syncAdminOpenCallButton();
+            syncContactBoxVisibility();
         }
         async function handleListenerLogin(e) {
             e.preventDefault(); if (authBusy) return; authBusy = true;
@@ -2105,6 +2115,7 @@
             document.getElementById('adminDashboardView').classList.toggle('hidden', !admin);
             syncAccountUI();
             syncNavButtons(admin ? 'admin' : 'home');
+            syncContactBoxVisibility();
             if (admin) {
                 await stopListenerListenOnlyWebRTC();
                 await loadAdminData(true, true);
