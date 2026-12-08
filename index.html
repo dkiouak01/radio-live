@@ -529,6 +529,35 @@
             return signalingChannel;
         }
 
+        let dbRealtimeChannel = null;
+        let realtimeRefreshTimer = null;
+
+        function scheduleRealtimeRefresh() {
+            if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+            realtimeRefreshTimer = setTimeout(async () => {
+                if (isAdminAuthenticated && adminToken) {
+                    await loadAdminData(true, true);
+                }
+                if (currentListener && !isAdminAuthenticated) {
+                    await refreshListenerSession();
+                }
+                await checkStreamStatus();
+            }, 80);
+        }
+
+        function startDatabaseRealtime() {
+            if (!supabaseClient || dbRealtimeChannel) return;
+            dbRealtimeChannel = supabaseClient
+                .channel('hadchi-live-db-sync')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'live_requests' }, () => {
+                    scheduleRealtimeRefresh();
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'stream_status' }, () => {
+                    scheduleRealtimeRefresh();
+                })
+                .subscribe();
+        }
+
         window.HadchiSupabaseTransport = {
             client: supabaseClient,
             sendSignal(payload) {
@@ -1087,6 +1116,7 @@
 
             syncAccountUI();
             await syncAllLiveData(true);
+            startDatabaseRealtime();
             startAutoSyncLoop();
         };
 
