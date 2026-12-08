@@ -120,7 +120,7 @@ class HadchiWebRTCEngine {
             try { await this.sendSignal(null, 'join', {}); } catch (_) {}
             if (!this.running) return;
 
-            this.heartbeatTimer = setInterval(() => this.heartbeat(), 5000);
+            this.heartbeatTimer = setInterval(() => this.heartbeat(), 8000);
             this.onState('connected');
             if (!this.transport?.onSignal) await this.pollSignals();
         } catch (e) {
@@ -187,7 +187,7 @@ class HadchiWebRTCEngine {
     async heartbeat() {
         if (!this.running) return;
         for (const [id, member] of this.members.entries()) {
-            if (Date.now() - member.seen > 30000) {
+            if (Date.now() - member.seen > 35000) {
                 this.members.delete(id);
                 this.closePeer(id);
             }
@@ -365,19 +365,16 @@ class HadchiWebRTCEngine {
     async offer(id, member, force = false) {
         if (!this.running) return;
         const existing = this.peers.get(id);
-        if (existing && !force) {
-            const healthy = this._isPeerUsable(id, existing) && existing.pc.connectionState === 'connected' && !existing.disconnectedAt;
-            const recentlyCreated = this._isPeerUsable(id, existing) && Date.now() - existing.created < 10000 && !existing.disconnectedAt;
-            const recentlyDisconnected = existing.disconnectedAt && Date.now() - existing.disconnectedAt < 5000;
-            if (healthy || recentlyCreated || recentlyDisconnected) {
-                return;
-            }
+        if (existing && this._isPeerUsable(id, existing)) {
+            if (!force) return;
+            if (existing.pc.signalingState !== 'stable') return;
+        } else if (existing) {
+            this.closePeer(id);
         }
 
-        if (existing) this.closePeer(id);
-        if (!this.running) return;
-
-        const e = this.createPeerConnection(id, member.role, true);
+        const e = existing && this._isPeerUsable(id, existing)
+            ? existing
+            : this.createPeerConnection(id, member.role, true);
         if (!this._isPeerUsable(id, e)) return;
 
         try {
@@ -393,14 +390,10 @@ class HadchiWebRTCEngine {
                 await e.slots.video.sender.replaceTrack(videoTrack);
             }
 
-            if (!this._isPeerUsable(id, e)) return;
-            if (e.pc.signalingState !== 'stable') {
-                this.closePeer(id);
-                return;
-            }
+            if (!this._isPeerUsable(id, e) || e.pc.signalingState !== 'stable') return;
 
             const offerDesc = await e.pc.createOffer();
-            if (!this._isPeerUsable(id, e)) return;
+            if (!this._isPeerUsable(id, e) || e.pc.signalingState !== 'stable') return;
 
             await e.pc.setLocalDescription(offerDesc);
             if (!this._isPeerUsable(id, e)) return;
@@ -409,12 +402,7 @@ class HadchiWebRTCEngine {
                 description: e.pc.localDescription.toJSON(),
                 session: e.session
             });
-        } catch (err) {
-            this.closePeer(id);
-            if (this.running && err?.name !== 'InvalidStateError') {
-                throw err;
-            }
-        }
+        } catch (_) {}
     }
 
     async flush(e) {
@@ -447,7 +435,10 @@ class HadchiWebRTCEngine {
         const offerer = this.offersTo(id, member.role);
 
         if (msg.type === 'request-offer') {
-            await this.offer(id, member, true);
+            const existing = this.peers.get(id);
+            if (!existing || !this._isPeerUsable(id, existing)) {
+                await this.offer(id, member, true);
+            }
             return;
         }
 
@@ -455,7 +446,7 @@ class HadchiWebRTCEngine {
             if (msg.type === 'join') {
                 await this.sendSignal(id, 'hello', {});
             }
-            if (offerer) {
+            if (offerer && !this.peers.has(id)) {
                 await this.offer(id, member, false);
             }
             return;
@@ -581,11 +572,9 @@ class HadchiWebRTCEngine {
                     }
 
                     if (!this._isPeerUsable(id, e)) continue;
-                    if (e.offerer || this.offersTo(id, e.role)) {
+                    if ((e.offerer || this.offersTo(id, e.role)) && e.pc.signalingState === 'stable') {
                         e.offerer = true;
                         await this.offer(id, member, true);
-                    } else {
-                        await this.sendSignal(id, 'request-offer', {});
                     }
                 } catch (_) {}
             }
