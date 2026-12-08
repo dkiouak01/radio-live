@@ -715,7 +715,8 @@
                         { urls: 'stun:stun1.l.google.com:19302' },
                         { urls: 'stun:stun.cloudflare.com:3478' },
                         { urls: 'stun:stun.services.mozilla.com' }
-                    ]
+                    ],
+                    iceCandidatePoolSize: 10
                 });
             }
             return rtcConfigPromise;
@@ -1245,30 +1246,49 @@
         function personCard(host, id, member = {}, local = false) {
             const key = host.id + '-' + id;
             let card = document.getElementById(key);
-            if (card) return card;
+            if (card) {
+                const speakerName = member.name || (member.role === 'broadcaster' ? 'المذيع' : 'متدخل');
+                const strong = card.querySelector('strong');
+                const small = card.querySelector('small');
+                if (strong && speakerName) strong.textContent = speakerName;
+                if (small) small.textContent = local ? 'أنت' : member.role === 'broadcaster' ? 'المذيع' : 'متدخل';
+                return card;
+            }
             host.querySelector('.webrtc-placeholder-msg')?.remove();
-            card = document.createElement('article'); card.id = key; card.className = 'room-person';
+            card = document.createElement('article');
+            card.id = key;
+            card.className = 'room-person';
             card.innerHTML = '<div class="room-visual"><div class="room-avatar"><i class="fa-solid fa-user"></i></div></div><div class="room-person-info"><div><strong></strong><small></small></div><span class="room-mic" title="الميكروفون"><i class="fa-solid fa-microphone"></i></span></div>';
             const speakerName = member.name || (member.role === 'broadcaster' ? 'المذيع' : 'متدخل');
             card.querySelector('strong').textContent = speakerName;
             card.querySelector('small').textContent = local ? 'أنت' : member.role === 'broadcaster' ? 'المذيع' : 'متدخل';
-            if (local) host.prepend(card); else host.append(card);
+            if (local) host.prepend(card);
+            else host.append(card);
             return card;
         }
         function setCardMedia(card, member = {}) {
-            card.querySelector('.room-mic').innerHTML = member.micMuted ? '<i class="fa-solid fa-microphone-slash"></i>' : '<i class="fa-solid fa-microphone"></i>';
-            card.querySelector('.room-mic').classList.toggle('is-muted', !!member.micMuted);
+            if (!card) return;
+            const micEl = card.querySelector('.room-mic');
+            if (micEl) {
+                micEl.innerHTML = member.micMuted ? '<i class="fa-solid fa-microphone-slash"></i>' : '<i class="fa-solid fa-microphone"></i>';
+                micEl.classList.toggle('is-muted', !!member.micMuted);
+            }
             const video = card.querySelector('video');
-            const visible = !!(member.camera && video && video.srcObject?.getVideoTracks().some(t => t.readyState === 'live' && !t.muted));
+            const hasTrack = !!(video && video.srcObject && video.srcObject.getVideoTracks().some(t => t.readyState === 'live'));
+            const visible = !!(member.camera && hasTrack);
             card.classList.toggle('has-video', visible);
-            if (video) video.hidden = !visible;
+            if (video) {
+                video.hidden = !visible;
+                video.style.opacity = visible ? '1' : '0';
+            }
         }
         function attachRemoteStreamToHost(host, id, stream, track, member = {}) {
             if (!host || !stream || member.role === 'listener') return;
-            const audioTracks = stream.getAudioTracks();
-            const videoTracks = stream.getVideoTracks();
-            const hasLiveVideo = videoTracks.some(t => t.readyState === 'live' && !t.muted);
-            const audioOnly = (host.id === 'listenerSilentRoomHost' && !hasLiveVideo) || (host.id === 'listenerMediaHost' && callMode === 'audio' && !hasLiveVideo);
+            const audioTracks = stream.getAudioTracks().filter(t => t.readyState !== 'ended');
+            const videoTracks = stream.getVideoTracks().filter(t => t.readyState !== 'ended');
+            const hasLiveVideo = videoTracks.some(t => t.readyState === 'live');
+            const showVideo = !!(member.camera || hasLiveVideo);
+            const audioOnly = (host.id === 'listenerSilentRoomHost' && !showVideo) || (host.id === 'listenerMediaHost' && callMode === 'audio' && !showVideo);
             const card = personCard(host, id, member);
             card.classList.toggle('audio-only', audioOnly);
 
@@ -1280,32 +1300,39 @@
                     audio.playsInline = true;
                     card.append(audio);
                 }
-                const nextAudioStream = new MediaStream(audioTracks);
-                if (!audio.srcObject || audio.srcObject.getAudioTracks().length !== audioTracks.length) {
-                    audio.srcObject = nextAudioStream;
+                const nextAudioIds = audioTracks.map(t => t.id).join(',');
+                const prevAudioIds = (audio.srcObject?.getAudioTracks() || []).map(t => t.id).join(',');
+                if (!audio.srcObject || nextAudioIds !== prevAudioIds) {
+                    audio.srcObject = new MediaStream(audioTracks);
                 }
                 audio.muted = host.id === 'listenerSilentRoomHost' && (!isListenerAudioUnlocked || isListenerAudioMuted);
-                if (!audio.muted) playRoomAudio(audio, host);
+                if (!audio.muted && audio.paused) playRoomAudio(audio, host);
             }
 
-            if (videoTracks.length) {
-                let video = card.querySelector('video');
-                if (!video) {
-                    video = document.createElement('video');
-                    video.autoplay = true;
-                    video.playsInline = true;
-                    video.muted = true;
-                    card.querySelector('.room-visual').append(video);
+            const visual = card.querySelector('.room-visual');
+            if (visual) {
+                let video = visual.querySelector('video');
+                if (videoTracks.length) {
+                    if (!video) {
+                        video = document.createElement('video');
+                        video.autoplay = true;
+                        video.playsInline = true;
+                        video.muted = true;
+                        visual.append(video);
+                    }
+                    const nextVideoIds = videoTracks.map(t => t.id).join(',');
+                    const prevVideoIds = (video.srcObject?.getVideoTracks() || []).map(t => t.id).join(',');
+                    if (!video.srcObject || nextVideoIds !== prevVideoIds) {
+                        video.srcObject = new MediaStream(videoTracks);
+                    }
+                    if (video.paused) video.play().catch(() => {});
+                } else if (video) {
+                    video.srcObject = null;
+                    video.remove();
                 }
-                const currentIds = (video.srcObject?.getVideoTracks() || []).map(t => t.id).join(',');
-                const nextIds = videoTracks.map(t => t.id).join(',');
-                if (!video.srcObject || currentIds !== nextIds) {
-                    video.srcObject = new MediaStream(videoTracks);
-                }
-                video.play().catch(() => {});
             }
 
-            setCardMedia(card, { ...member, camera: !!(member.camera || hasLiveVideo || videoTracks.some(t => t.readyState === 'live')) });
+            setCardMedia(card, { ...member, camera: showVideo });
         }
         function playRoomAudio(audio, host) {
             audio.play().catch(() => {
@@ -1326,14 +1353,31 @@
             };
         }
         function renderLocal(host, engine) {
-            const card = personCard(host, 'local', engine.metadata(), true); card.classList.toggle('audio-only', !engine.videoAllowed);
-            const stream = engine.localStream;
-            const old = card.querySelector('video'); if (old) old.remove();
-            if (stream?.getVideoTracks().length) {
-                const video = document.createElement('video'); video.autoplay = true; video.playsInline = true; video.muted = true;
-                video.srcObject = new MediaStream(stream.getVideoTracks()); card.querySelector('.room-visual').append(video); video.play().catch(() => {});
+            if (!host || !engine) return;
+            const card = personCard(host, 'local', engine.metadata(), true);
+            card.classList.toggle('audio-only', !engine.videoAllowed);
+            const liveVideos = (engine.localStream?.getVideoTracks() || []).filter(t => t.readyState === 'live' && t.enabled);
+            const visual = card.querySelector('.room-visual');
+            let video = visual?.querySelector('video');
+            if (liveVideos.length && visual) {
+                if (!video) {
+                    video = document.createElement('video');
+                    video.autoplay = true;
+                    video.playsInline = true;
+                    video.muted = true;
+                    visual.append(video);
+                }
+                const nextVideoIds = liveVideos.map(t => t.id).join(',');
+                const prevVideoIds = (video.srcObject?.getVideoTracks() || []).map(t => t.id).join(',');
+                if (!video.srcObject || nextVideoIds !== prevVideoIds) {
+                    video.srcObject = new MediaStream(liveVideos);
+                }
+                if (video.paused) video.play().catch(() => {});
+            } else if (video) {
+                video.srcObject = null;
+                video.remove();
             }
-            setCardMedia(card, engine.metadata());
+            setCardMedia(card, { ...engine.metadata(), camera: liveVideos.length > 0 });
         }
         function refreshRoomButtons() {
             for (const [prefix, mic, cam] of [['admin', isAdminMicMuted, isAdminCameraOn], ['listener', isListenerMicMuted, isListenerCameraOn]]) {
